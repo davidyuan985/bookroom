@@ -8,7 +8,10 @@ export const username = z
   .string()
   .trim()
   .toLowerCase()
-  .regex(/^[a-z0-9_]{3,32}$/, "用户名需为 3–32 位字母、数字或下划线");
+  .regex(
+    /^[\p{L}\p{N}._@-]{2,32}$/u,
+    "用户名需为 2–32 位中英文、数字或 ._@-（不含空格）",
+  );
 export const password = z.string().min(10, "密码至少需要 10 个字符").max(128);
 export const tags = z
   .array(textField(50))

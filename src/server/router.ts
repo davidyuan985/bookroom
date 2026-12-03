@@ -101,15 +101,21 @@ export async function dispatch(
   } catch (error) {
     if (error instanceof HttpError)
       return errorResponse(error.status, error.message, error.headers);
-    if (error instanceof z.ZodError)
+    if (error instanceof z.ZodError) {
+      const fields = error.issues
+        .map((i) => i.path.join("."))
+        .filter(Boolean)
+        .join("、");
+      const firstMsg = error.issues.find((i) =>
+        /[\u4e00-\u9fff]/.test(i.message),
+      )?.message;
       return errorResponse(
         400,
         "输入内容无效，请检查字段 " +
-          error.issues
-            .map((i) => i.path.join("."))
-            .filter(Boolean)
-            .join("、"),
+          fields +
+          (firstMsg ? `（${firstMsg}）` : ""),
       );
+    }
     if (error instanceof Prisma.PrismaClientKnownRequestError) {
       if (error.code === "P2002")
         return errorResponse(409, "相同标识的记录已存在");

@@ -422,13 +422,20 @@ function Login({ onDone }: { onDone: () => void }) {
               />
             </Field>
           )}
-          <Field label="用户名">
+          <Field
+            label="用户名"
+            hint={
+              register
+                ? "2–32 位，支持中英文、数字或 . _ - @（不含空格）"
+                : undefined
+            }
+          >
             <input
               name="username"
               required
               autoComplete="username"
               placeholder="你的登录用户名"
-              minLength={3}
+              minLength={2}
               maxLength={32}
             />
           </Field>
