@@ -6,6 +6,7 @@ export type User = {
   major: string | null;
   year: string | null;
   bio: string | null;
+  avatarUpdatedAt?: string | null;
   disabled: boolean;
 };
 export type Course = {

@@ -301,6 +301,7 @@ svg {
   width: 38px;
   height: 38px;
   flex-shrink: 0;
+  overflow: hidden;
   background: #e6ecdf;
   color: #5f7257;
   border: 1px solid #dfe7d7;
@@ -315,6 +316,12 @@ svg {
   width: 30px;
   height: 30px;
   font-size: 13px;
+}
+.avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
 }
 .panel {
   background: #fff;
@@ -1530,6 +1537,22 @@ svg {
 .profile-form {
   margin-top: 18px;
   max-width: 750px;
+}
+.profile-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  flex: 0 0 auto !important;
+}
+.avatar-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
+}
+.small-button {
+  font-size: 12px;
+  padding: 6px 12px;
 }
 .profile-shortcuts {
   display: grid;

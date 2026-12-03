@@ -9,6 +9,7 @@ import { appUrl, json } from "./http";
 import { imports } from "./imports";
 import { library } from "./library";
 import { requireOrigin } from "./security";
+import { serveAvatar } from "./avatar";
 import { serveFile } from "./storage";
 import { uploads, serveAsset, assertResourceAccess } from "./uploads";
 import { aiConfig, ask } from "./ai";
@@ -82,6 +83,10 @@ export async function dispatch(
       case "files":
         if (route === "GET /files/:id" || route === "HEAD /files/:id")
           return await serveFile(req, action);
+        return missing();
+      case "avatars":
+        if (route === "GET /avatars/:id" || route === "HEAD /avatars/:id")
+          return await serveAvatar(req, action);
         return missing();
       case "resources":
       case "courses":

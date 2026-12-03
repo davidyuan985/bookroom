@@ -76,6 +76,7 @@ model User {
   major         String?
   year          String?
   bio           String?
+  avatarUpdatedAt DateTime?
   disabled      Boolean        @default(false)
   createdAt     DateTime       @default(now())
   sessions      Session[]

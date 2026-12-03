@@ -1,7 +1,8 @@
 import { z } from "zod";
 import { CheckInType, Visibility } from "@prisma/client";
 import { db } from "./db";
-import { userFields, type Member } from "./auth";
+import { changePassword, userFields, type Member } from "./auth";
+import { removeAvatar, uploadAvatar } from "./avatar";
 import { body, id, json, limit, optionalText, textField } from "./http";
 import { missing } from "./errors";
 import { beijingDate } from "./security";
@@ -41,6 +42,12 @@ export async function account(req: Request, route: string, user: Member) {
         }),
       });
     }
+    case "POST /me/password":
+      return await changePassword(req, user);
+    case "POST /me/avatar":
+      return await uploadAvatar(req, user);
+    case "DELETE /me/avatar":
+      return await removeAvatar(user);
     case "GET /stats": {
       const [members, resources, topics, todayCheckIns] = await Promise.all([
         db.user.count({ where: { disabled: false } }),

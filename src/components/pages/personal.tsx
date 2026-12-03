@@ -1,6 +1,6 @@
 "use client";
 import Link from "next/link";
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from "react";
 import {
   BookOpen,
   CalendarDays,
@@ -252,12 +252,20 @@ function CheckinRow({
 
 export function ProfilePage({ user }: { user: User }) {
   const [editing, setEditing] = useState(false),
+    [changingPassword, setChangingPassword] = useState(false),
     [error, setError] = useState(""),
-    [busy, setBusy] = useState(false);
+    [passwordError, setPasswordError] = useState(""),
+    [passwordSuccess, setPasswordSuccess] = useState(""),
+    [avatarBusy, setAvatarBusy] = useState(false),
+    [avatarError, setAvatarError] = useState(""),
+    [busy, setBusy] = useState(false),
+    [passwordBusy, setPasswordBusy] = useState(false),
+    avatarInputRef = useRef<HTMLInputElement>(null);
   const topics = useApi<{ items: Topic[] }>("/topics");
   async function save(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     setBusy(true);
+    setError("");
     try {
       await mutate(
         "/me",
@@ -272,6 +280,69 @@ export function ProfilePage({ user }: { user: User }) {
       setBusy(false);
     }
   }
+  async function savePassword(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    setPasswordError("");
+    setPasswordSuccess("");
+    const formEl = e.currentTarget;
+    const formData = new FormData(formEl);
+    const currentPassword = String(formData.get("currentPassword") || "");
+    const newPassword = String(formData.get("newPassword") || "");
+    const confirmPassword = String(formData.get("confirmPassword") || "");
+    if (newPassword !== confirmPassword) {
+      setPasswordError("两次输入的新密码不一致");
+      return;
+    }
+    setPasswordBusy(true);
+    try {
+      await mutate("/me/password", { currentPassword, newPassword });
+      formEl.reset();
+      setPasswordSuccess("密码已更新，其他设备登录已失效");
+    } catch (e) {
+      setPasswordError((e as Error).message);
+    } finally {
+      setPasswordBusy(false);
+    }
+  }
+  async function uploadAvatarFile(e: ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+    setAvatarBusy(true);
+    setAvatarError("");
+    try {
+      const form = new FormData();
+      form.append("file", file);
+      const response = await fetch("/api/me/avatar", {
+        method: "POST",
+        body: form,
+        cache: "no-store",
+      });
+      if (!response.ok) {
+        const data = await response
+          .json()
+          .catch(() => ({ error: `上传失败 (${response.status})` }));
+        throw new Error(data.error || "头像上传失败");
+      }
+      refresh();
+    } catch (e) {
+      setAvatarError((e as Error).message);
+    } finally {
+      setAvatarBusy(false);
+    }
+  }
+  async function resetAvatar() {
+    setAvatarBusy(true);
+    setAvatarError("");
+    try {
+      await mutate("/me/avatar", undefined, "DELETE");
+      refresh();
+    } catch (e) {
+      setAvatarError((e as Error).message);
+    } finally {
+      setAvatarBusy(false);
+    }
+  }
   return (
     <>
       <PageTitle
@@ -280,7 +351,11 @@ export function ProfilePage({ user }: { user: User }) {
         description="把读过的、想过的、坚持过的，慢慢积攒起来。"
       />
       <section className="profile-panel panel">
-        <Avatar name={user.nickname} />
+        <Avatar
+          name={user.nickname}
+          userId={user.id}
+          avatarUpdatedAt={user.avatarUpdatedAt}
+        />
         <div>
           <h2>{user.nickname}</h2>
           <p className="muted">
@@ -289,14 +364,104 @@ export function ProfilePage({ user }: { user: User }) {
             {user.year ? ` · ${user.year}` : ""}
           </p>
           <p>{user.bio || "还没有写下个人简介。"}</p>
+          <div className="avatar-actions">
+            <input
+              ref={avatarInputRef}
+              type="file"
+              accept="image/jpeg,image/png,image/webp"
+              hidden
+              onChange={uploadAvatarFile}
+            />
+            <button
+              type="button"
+              className="button secondary small-button"
+              disabled={avatarBusy}
+              onClick={() => avatarInputRef.current?.click()}
+            >
+              {avatarBusy ? "上传中…" : "更换头像"}
+            </button>
+            {user.avatarUpdatedAt && (
+              <button
+                type="button"
+                className="button secondary small-button"
+                disabled={avatarBusy}
+                onClick={resetAvatar}
+              >
+                恢复默认
+              </button>
+            )}
+          </div>
+          <ErrorBox message={avatarError} />
         </div>
-        <button
-          className="button secondary"
-          onClick={() => setEditing(!editing)}
-        >
-          {editing ? "取消编辑" : "编辑资料"}
-        </button>
+        <div className="profile-actions">
+          <button
+            type="button"
+            className="button secondary"
+            onClick={() => {
+              setEditing(!editing);
+              setChangingPassword(false);
+            }}
+          >
+            {editing ? "取消编辑" : "编辑资料"}
+          </button>
+          <button
+            type="button"
+            className="button secondary"
+            onClick={() => {
+              setChangingPassword(!changingPassword);
+              setEditing(false);
+              setPasswordError("");
+              setPasswordSuccess("");
+            }}
+          >
+            {changingPassword ? "取消改密" : "修改密码"}
+          </button>
+        </div>
       </section>
+      {changingPassword && (
+        <form className="panel profile-form" onSubmit={savePassword}>
+          <div className="form-columns">
+            <Field label="当前密码">
+              <input
+                type="password"
+                name="currentPassword"
+                autoComplete="current-password"
+                required
+                maxLength={128}
+              />
+            </Field>
+            <Field label="新密码（至少 10 位）">
+              <input
+                type="password"
+                name="newPassword"
+                autoComplete="new-password"
+                required
+                minLength={10}
+                maxLength={128}
+              />
+            </Field>
+          </div>
+          <Field label="确认新密码">
+            <input
+              type="password"
+              name="confirmPassword"
+              autoComplete="new-password"
+              required
+              minLength={10}
+              maxLength={128}
+            />
+          </Field>
+          <ErrorBox message={passwordError} />
+          {passwordSuccess && (
+            <p className="success-note" role="status">
+              <Check size={15} /> {passwordSuccess}
+            </p>
+          )}
+          <button className="button" disabled={passwordBusy}>
+            {passwordBusy ? "保存中…" : "更新密码"}
+          </button>
+        </form>
+      )}
       {editing && (
         <form className="panel profile-form" onSubmit={save}>
           <div className="form-columns">

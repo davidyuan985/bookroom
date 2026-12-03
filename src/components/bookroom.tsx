@@ -177,7 +177,11 @@ export function Bookroom() {
             </Link>
           )}
           <Link href="/me" className="user-profile">
-            <Avatar name={user.nickname} />
+            <Avatar
+              name={user.nickname}
+              userId={user.id}
+              avatarUpdatedAt={user.avatarUpdatedAt}
+            />
             <span>
               <strong>{user.nickname}</strong>
               <small>{user.major || "书房成员"}</small>
@@ -283,7 +287,12 @@ export function Bookroom() {
               )}
             </div>
             <Link className="top-avatar" href="/me" aria-label="我的主页">
-              <Avatar name={user.nickname} small />
+              <Avatar
+                name={user.nickname}
+                userId={user.id}
+                avatarUpdatedAt={user.avatarUpdatedAt}
+                small
+              />
             </Link>
           </div>
         </header>

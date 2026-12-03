@@ -13,6 +13,7 @@ export const userFields = {
   major: true,
   year: true,
   bio: true,
+  avatarUpdatedAt: true,
   disabled: true,
 } as const;
 export type Member = Prisma.UserGetPayload<{ select: typeof userFields }>;
@@ -169,5 +170,46 @@ export async function authenticate(req: Request, action: string) {
       });
       return json({ user }, { "Set-Cookie": await newSession(tx, user.id) });
     });
+  });
+}
+
+export async function changePassword(req: Request, user: Member) {
+  const data = await body(
+    req,
+    z
+      .object({
+        currentPassword: z.string().min(1).max(128),
+        newPassword: password,
+      })
+      .strict(),
+  );
+  if (data.currentPassword === data.newPassword)
+    fail(400, "新密码不能与当前密码相同");
+  const keepHash = sessionHash(req);
+  return boundedAuth("pw:" + user.username, async () => {
+    const found = await db.user.findUnique({
+      where: { id: user.id },
+      select: { passwordHash: true },
+    });
+    const valid = await verifyPassword(
+      data.currentPassword,
+      found?.passwordHash ?? dummyHash,
+    );
+    if (!found || !valid) fail(400, "当前密码有误");
+    const passwordHash = await hashPassword(data.newPassword);
+    await writeTransaction(async (tx) => {
+      await lock(tx, 1, user.id);
+      await tx.user.update({
+        where: { id: user.id },
+        data: { passwordHash },
+      });
+      await tx.session.deleteMany({
+        where: {
+          userId: user.id,
+          ...(keepHash ? { hash: { not: keepHash } } : {}),
+        },
+      });
+    });
+    return json({ ok: true });
   });
 }

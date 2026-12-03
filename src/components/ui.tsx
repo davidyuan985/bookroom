@@ -1,5 +1,6 @@
 "use client";
 import Link from "next/link";
+import { useEffect, useState, type ReactNode } from "react";
 import {
   BookOpen,
   FileText,
@@ -8,7 +9,6 @@ import {
   LoaderCircle,
   Search,
 } from "lucide-react";
-import type { ReactNode } from "react";
 import {
   Resource,
   Topic,
@@ -20,14 +20,32 @@ import {
 
 export function Avatar({
   name,
+  userId,
+  avatarUpdatedAt,
   small = false,
 }: {
   name: string;
+  userId?: string;
+  avatarUpdatedAt?: string | null;
   small?: boolean;
 }) {
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    setFailed(false);
+  }, [userId, avatarUpdatedAt]);
+  const version = avatarUpdatedAt ? new Date(avatarUpdatedAt).valueOf() : 0;
+  const showImage = Boolean(userId && avatarUpdatedAt && !failed);
   return (
     <span className={`avatar ${small ? "small" : ""}`} aria-hidden="true">
-      {name.slice(0, 1)}
+      {showImage ? (
+        <img
+          src={`/api/avatars/${userId}?v=${version}`}
+          alt=""
+          onError={() => setFailed(true)}
+        />
+      ) : (
+        name.slice(0, 1)
+      )}
     </span>
   );
 }
