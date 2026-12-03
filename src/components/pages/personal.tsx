@@ -6,6 +6,7 @@ import {
   CalendarDays,
   Check,
   LockKeyhole,
+  LogOut,
   Bookmark,
   Shield,
   Leaf,
@@ -415,6 +416,21 @@ export function ProfilePage({ user }: { user: User }) {
             }}
           >
             {changingPassword ? "取消改密" : "修改密码"}
+          </button>
+          <button
+            type="button"
+            className="button secondary"
+            onClick={async () => {
+              try {
+                await mutate("/auth/logout");
+                refresh();
+              } catch (e) {
+                setError((e as Error).message);
+              }
+            }}
+          >
+            <LogOut size={15} />
+            退出登录
           </button>
         </div>
       </section>
