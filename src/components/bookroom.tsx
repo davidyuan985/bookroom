@@ -335,13 +335,21 @@ function Login({ onDone }: { onDone: () => void }) {
     [busy, setBusy] = useState(false);
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    setBusy(true);
     setError("");
     const f = new FormData(e.currentTarget);
+    const payload = Object.fromEntries(f);
+    if (register) {
+      if (payload.password !== payload.confirmPassword) {
+        setError("两次输入的密码不一致");
+        return;
+      }
+      delete payload.confirmPassword;
+    }
+    setBusy(true);
     try {
       await mutate(
         register ? "/auth/register" : "/auth/login",
-        Object.fromEntries(f),
+        payload,
       );
       onDone();
     } catch (e) {
@@ -452,6 +460,19 @@ function Login({ onDone }: { onDone: () => void }) {
               placeholder="输入密码"
             />
           </Field>
+          {register && (
+            <Field label="确认密码">
+              <input
+                type="password"
+                name="confirmPassword"
+                autoComplete="new-password"
+                required
+                minLength={10}
+                maxLength={128}
+                placeholder="再次输入密码"
+              />
+            </Field>
+          )}
           <ErrorBox message={error} />
           <button className="button full" disabled={busy}>
             {busy ? "正在打开…" : register ? "加入书房" : "进入书房"}
