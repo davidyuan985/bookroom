@@ -1,0 +1,220 @@
+"use client";
+import Link from "next/link";
+import {
+  BookOpen,
+  FileText,
+  MessageCircle,
+  Bookmark,
+  LoaderCircle,
+  Search,
+} from "lucide-react";
+import type { ReactNode } from "react";
+import {
+  Resource,
+  Topic,
+  kinds,
+  categories,
+  dateText,
+  sizeText,
+} from "@/lib/models";
+
+export function Avatar({
+  name,
+  small = false,
+}: {
+  name: string;
+  small?: boolean;
+}) {
+  return (
+    <span className={`avatar ${small ? "small" : ""}`} aria-hidden="true">
+      {name.slice(0, 1)}
+    </span>
+  );
+}
+export function ErrorBox({ message }: { message?: string }) {
+  return message ? (
+    <div role="alert" className="error-box">
+      {message}
+    </div>
+  ) : null;
+}
+export function Loading() {
+  return (
+    <div className="loading" role="status">
+      <LoaderCircle className="spin" size={20} /> 正在打开书房…
+    </div>
+  );
+}
+export function Empty({
+  title = "这里还留着空白",
+  children,
+}: {
+  title?: string;
+  children?: ReactNode;
+}) {
+  return (
+    <div className="empty">
+      <BookOpen size={32} strokeWidth={1.2} />
+      <h3>{title}</h3>
+      <p>{children || "下一份值得分享的内容，也许就来自你。"}</p>
+    </div>
+  );
+}
+export function Field({
+  label,
+  children,
+  hint,
+}: {
+  label: string;
+  children: ReactNode;
+  hint?: string;
+}) {
+  return (
+    <label className="field">
+      <span>{label}</span>
+      {children}
+      {hint && <small>{hint}</small>}
+    </label>
+  );
+}
+export function PageTitle({
+  eyebrow,
+  title,
+  description,
+  action,
+}: {
+  eyebrow?: string;
+  title: string;
+  description?: string;
+  action?: ReactNode;
+}) {
+  return (
+    <div className="page-title">
+      <div>
+        {eyebrow && <p className="eyebrow">{eyebrow}</p>}
+        <h1>{title}</h1>
+        {description && <p className="subtitle">{description}</p>}
+      </div>
+      {action}
+    </div>
+  );
+}
+export function SectionTitle({
+  title,
+  href,
+  link = "查看全部",
+}: {
+  title: string;
+  href?: string;
+  link?: string;
+}) {
+  return (
+    <div className="section-title">
+      <h2>{title}</h2>
+      {href && <Link href={href}>{link}</Link>}
+    </div>
+  );
+}
+export function BookCover({
+  resource,
+  large = false,
+}: {
+  resource: Resource;
+  large?: boolean;
+}) {
+  const color =
+    resource.kind === "LITERATURE"
+      ? "rose"
+      : resource.kind === "COURSE"
+        ? "sage"
+        : "sand";
+  return (
+    <div
+      className={`book-cover ${color} ${large ? "large" : ""}`}
+      aria-hidden="true"
+    >
+      <span className="cover-format">{resource.format.toUpperCase()}</span>
+      <span className="cover-title">{resource.title}</span>
+      <span className="cover-line" />
+      <span className="cover-author">
+        {resource.author || kinds[resource.kind]}
+      </span>
+      <BookOpen
+        className="cover-mark"
+        size={large ? 54 : 30}
+        strokeWidth={0.8}
+      />
+    </div>
+  );
+}
+export function ResourceCard({ resource }: { resource: Resource }) {
+  return (
+    <Link href={`/resources/${resource.id}`} className="resource-card">
+      <BookCover resource={resource} />
+      <div className="resource-info">
+        <div className="resource-label">
+          {resource.course?.name || kinds[resource.kind]}
+          {resource.bookmarked && <Bookmark size={13} fill="currentColor" />}
+        </div>
+        <h3>{resource.title}</h3>
+        <p className="resource-author">
+          {resource.author || resource.uploadedBy.nickname}
+        </p>
+        <p className="resource-desc">
+          {resource.description || "打开看看这份同学分享的内容。"}
+        </p>
+        <div className="resource-meta">
+          <span>
+            <FileText size={12} />
+            {resource.format.toUpperCase()} · {sizeText(resource.fileSize)}
+          </span>
+          <span>{dateText(resource.createdAt)}</span>
+        </div>
+      </div>
+    </Link>
+  );
+}
+export function TopicRow({ topic }: { topic: Topic }) {
+  return (
+    <Link className="topic-row" href={`/topics/${topic.id}`}>
+      <Avatar name={topic.author.nickname} />
+      <div className="topic-row-main">
+        <div className="inline-meta">
+          <span>{topic.author.nickname}</span>
+          <span>{topic.course?.name || categories[topic.category]}</span>
+          <span>{dateText(topic.createdAt)}</span>
+        </div>
+        <h3>
+          {topic.resolved && <span className="badge resolved">已解决</span>}
+          {topic.title}
+        </h3>
+        <p>{topic.content}</p>
+      </div>
+      <span className="reply-count">
+        <MessageCircle size={16} />
+        {topic.commentCount}
+      </span>
+    </Link>
+  );
+}
+export function SearchBox({
+  value,
+  onChange,
+  placeholder = "搜索书名、资料或关键词",
+}: {
+  value: string;
+  onChange: (v: string) => void;
+  placeholder?: string;
+}) {
+  return (
+    <div className="search-box">
+      <Search size={18} />
+      <input
+        aria-label={placeholder}
+        placeholder={placeholder}
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+      />
+    </div>
+  );
+}

@@ -1,0 +1,648 @@
+"use client";
+import Link from "next/link";
+import { useRouter, useSearchParams } from "next/navigation";
+import { useState } from "react";
+import {
+  BookOpen,
+  CalendarDays,
+  Check,
+  Plus,
+  Quote as QuoteIcon,
+  Users,
+  MessageCircle,
+  ArrowUpRight,
+} from "lucide-react";
+import { useApi, mutate, refresh } from "@/lib/api";
+import {
+  User,
+  Resource,
+  Course,
+  Topic,
+  Quote,
+  CheckIn,
+  kinds,
+  dateText,
+  materialTypes,
+  answerLabels,
+} from "@/lib/models";
+import {
+  PageTitle,
+  SectionTitle,
+  ResourceCard,
+  TopicRow,
+  ErrorBox,
+  Empty,
+  Loading,
+  Avatar,
+  SearchBox,
+  Field,
+} from "../ui";
+
+export function Dashboard({ user }: { user: User }) {
+  const [following, setFollowing] = useState(false);
+  const resources = useApi<{ items: Resource[] }>(
+      `/resources?kind=COURSE&limit=6${following ? "&following=1" : ""}`,
+    ),
+    topics = useApi<{ items: Topic[] }>("/topics?limit=3"),
+    quote = useApi<{ quote: Quote | null }>("/quotes/today"),
+    courses = useApi<{ items: Course[] }>("/courses?limit=50"),
+    checkins = useApi<{ items: CheckIn[] }>("/checkins?limit=4"),
+    stats = useApi<{
+      members: number;
+      resources: number;
+      topics: number;
+      todayCheckIns: number;
+    }>("/stats");
+  const books = useApi<{ items: Resource[] }>(
+      "/resources?kind=LITERATURE&limit=3",
+    ),
+    general = useApi<{ items: Resource[] }>("/resources?kind=GENERAL&limit=3");
+  const hour = Number(
+    new Intl.DateTimeFormat("en-GB", {
+      timeZone: "Asia/Shanghai",
+      hour: "2-digit",
+      hour12: false,
+    }).format(new Date()),
+  );
+  const greeting =
+    hour < 6
+      ? "夜深了"
+      : hour < 11
+        ? "上午好"
+        : hour < 14
+          ? "中午好"
+          : hour < 18
+            ? "下午好"
+            : "晚上好";
+  const q = quote.data?.quote;
+  return (
+    <>
+      <PageTitle
+        eyebrow="TODAY IN OUR READING ROOM"
+        title={`${greeting}，${user.nickname}。`}
+        description="读一点，想一点，也和同学分享一点。"
+        action={
+          <Link href="/checkins" className="button secondary">
+            <CalendarDays size={17} />
+            记录今天
+          </Link>
+        }
+      />
+      <div className="dashboard-columns">
+        <div className="dashboard-primary">
+          <section className="quote-panel">
+            <div className="quote-label">
+              <span>每日赠语</span>
+              <span>{q ? dateText(q.date) : "给每一个来到这里的人"}</span>
+            </div>
+            <QuoteIcon className="quote-symbol" size={44} strokeWidth={1} />
+            <blockquote>
+              {q?.text || "把今天学到的，留给明天的自己。"}
+            </blockquote>
+            <p>
+              {q
+                ? `— ${q.author}${q.source ? ` · ${q.source}` : ""}`
+                : "从一页书、一个问题开始。"}
+            </p>
+            <ErrorBox message={quote.error} />
+            <div className="quote-decoration" aria-hidden="true">
+              <span />
+              <span />
+              <span />
+            </div>
+          </section>
+          <section>
+            <div className="section-title">
+              <h2>
+                课程资料，有了新分享
+                <span className="tiny-label">RECENTLY SHARED</span>
+              </h2>
+              <Link href="/library">浏览书架</Link>
+            </div>
+            <div className="tabs compact">
+              <button
+                className={!following ? "selected" : ""}
+                onClick={() => setFollowing(false)}
+              >
+                全社区
+              </button>
+              <button
+                className={following ? "selected" : ""}
+                onClick={() => setFollowing(true)}
+              >
+                我关注的课程
+              </button>
+            </div>
+            <ErrorBox message={resources.error} />
+            {resources.loading && !resources.data ? (
+              <Loading />
+            ) : resources.data?.items.length ? (
+              <div className="resource-grid dashboard-books">
+                {resources.data.items.slice(0, 6).map((r) => (
+                  <ResourceCard key={r.id} resource={r} />
+                ))}
+              </div>
+            ) : (
+              <Empty
+                title={
+                  following
+                    ? "关注课程，找到一起学习的同学"
+                    : "书架正在等待第一份分享"
+                }
+              >
+                {following ? (
+                  <Link href="/courses">看看有哪些课程</Link>
+                ) : (
+                  "管理员可以通过 agent 导入资料和书籍。"
+                )}
+              </Empty>
+            )}
+          </section>
+          <section>
+            <SectionTitle title="同学们正在聊" href="/topics" />
+            <ErrorBox message={topics.error} />
+            <div className="topic-list">
+              {topics.data?.items.length ? (
+                topics.data.items
+                  .slice(0, 3)
+                  .map((t) => <TopicRow key={t.id} topic={t} />)
+              ) : (
+                <Empty title="一个好问题，就是交流的开始">
+                  <Link href="/publish">发起第一个话题</Link>
+                </Empty>
+              )}
+            </div>
+          </section>
+          {[
+            { title: "书籍与文章", href: "/books", list: books },
+            { title: "通用资源", href: "/general", list: general },
+          ].map((s) => (
+            <section key={s.href}>
+              <SectionTitle title={s.title} href={s.href} />
+              <ErrorBox message={s.list.error} />
+              {s.list.data?.items.length ? (
+                <div className="resource-grid dashboard-books">
+                  {s.list.data.items.map((r) => (
+                    <ResourceCard key={r.id} resource={r} />
+                  ))}
+                </div>
+              ) : (
+                <p className="muted">这里正在等待新的分享。</p>
+              )}
+            </section>
+          ))}
+        </div>
+        <aside className="dashboard-aside">
+          <section className="side-card community-card">
+            <div className="side-title">
+              <Users size={17} />
+              <h2>在同一间书房</h2>
+            </div>
+            <p>专业不同，好奇心相同。</p>
+            <ErrorBox message={stats.error} />
+            <div className="community-stats">
+              <div>
+                <strong>{stats.data?.members ?? "—"}</strong>
+                <span>位同学</span>
+              </div>
+              <div>
+                <strong>{stats.data?.resources ?? "—"}</strong>
+                <span>份分享</span>
+              </div>
+            </div>
+            <Link href="/publish" className="button secondary full">
+              <Plus size={16} />
+              带来一个新话题
+            </Link>
+          </section>
+          <section className="side-card">
+            <SectionTitle title="共同的课程" href="/courses" link="全部" />
+            <ErrorBox message={courses.error} />
+            {courses.data?.items.length ? (
+              <div className="course-shortcuts">
+                {courses.data.items.slice(0, 5).map((c) => (
+                  <Link key={c.id} href={`/courses/${c.id}`}>
+                    <span className="course-symbol">
+                      <BookOpen size={16} />
+                    </span>
+                    <span>
+                      {c.name}
+                      <small>{c.resourceCount} 份资料</small>
+                    </span>
+                    <ArrowUpRight size={14} />
+                  </Link>
+                ))}
+              </div>
+            ) : (
+              <Link className="text-button" href="/courses">
+                创建我们共同的科目
+              </Link>
+            )}
+          </section>
+          <section className="side-card">
+            <SectionTitle title="今天的小小进步" href="/checkins" link="记录" />
+            <div className="checkin-mini">
+              {checkins.data?.items.length ? (
+                checkins.data.items.slice(0, 4).map((c) => (
+                  <div key={c.id}>
+                    <Avatar name={c.user.nickname} small />
+                    <p>
+                      <strong>
+                        {c.user.nickname}
+                        <span>{dateText(c.date)}</span>
+                      </strong>
+                      <span>{c.content}</span>
+                    </p>
+                  </div>
+                ))
+              ) : (
+                <p className="muted">今天的第一份记录，也许来自你。</p>
+              )}
+            </div>
+            <ErrorBox message={checkins.error} />
+          </section>
+          <p className="aside-footnote">
+            分享让知识流动，
+            <br />
+            回应让彼此靠近。
+          </p>
+        </aside>
+      </div>
+    </>
+  );
+}
+
+export function LibraryPage({ shelf }: { shelf?: string }) {
+  const params = useSearchParams();
+  const [q, setQ] = useState(""),
+    [kind, setKind] = useState(shelf || ""),
+    [courseId, setCourseId] = useState(params.get("courseId") || ""),
+    [bookmarked, setBookmarked] = useState(params.get("bookmarked") === "1"),
+    [materialType, setMaterialType] = useState(
+      params.get("materialType") || "",
+    ),
+    [term, setTerm] = useState(""),
+    [teacher, setTeacher] = useState(""),
+    [year, setYear] = useState(""),
+    [answers, setAnswers] = useState(""),
+    [page, setPage] = useState(1);
+  const courses = useApi<{ items: Course[] }>("/courses?limit=50");
+  const query = new URLSearchParams({ page: String(page), pageSize: "24" });
+  for (const [k, v] of Object.entries({
+    q,
+    kind: shelf || kind,
+    courseId,
+    materialType,
+    term,
+    teacher,
+    examYear: year,
+    answerStatus: answers,
+    bookmarked: bookmarked ? "1" : "",
+  }))
+    if (v) query.set(k, v);
+  const resources = useApi<{
+    items: Resource[];
+    total?: number;
+    page?: number;
+    pageSize?: number;
+  }>(`/resources?${query}`);
+  function change(set: (s: string) => void, value: string) {
+    set(value);
+    setPage(1);
+  }
+  const titles: Record<string, string> = {
+    COURSE: "找到这门课，复习就有了起点。",
+    LITERATURE: "读一本书，遇见新的世界。",
+    GENERAL: "把有用的方法，分享给同学。",
+  };
+  return (
+    <>
+      <PageTitle
+        eyebrow="THE SHARED SHELF"
+        title={titles[shelf || ""] || "总有一份内容，值得打开。"}
+        description={
+          shelf === "COURSE"
+            ? "按科目、学期和资料类型，找到适合这次复习的内容。"
+            : shelf === "LITERATURE"
+              ? "书籍与文章，在这里慢慢阅读、认真交流。"
+              : "每一份分享，都可以让学习轻松一点。"
+        }
+        action={
+          <Link href="/uploads" className="button">
+            <Plus size={16} />
+            分享资料
+          </Link>
+        }
+      />
+      <div className="shelf-links">
+        <Link
+          className={shelf === "COURSE" ? "selected" : ""}
+          href="/materials"
+        >
+          课程资料
+        </Link>
+        <Link
+          className={shelf === "LITERATURE" ? "selected" : ""}
+          href="/books"
+        >
+          书籍与文章
+        </Link>
+        <Link className={shelf === "GENERAL" ? "selected" : ""} href="/general">
+          通用资源
+        </Link>
+        <Link href="/courses">科目与复习</Link>
+      </div>
+      <div className="library-tools">
+        <SearchBox
+          value={q}
+          onChange={(v) => change(setQ, v)}
+          placeholder="搜索标题、文件名、课程简称或标签"
+        />
+        {shelf !== "LITERATURE" && (
+          <select
+            aria-label="按课程筛选"
+            value={courseId}
+            onChange={(e) => change(setCourseId, e.target.value)}
+          >
+            <option value="">全部课程</option>
+            {courses.data?.items.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.name}
+              </option>
+            ))}
+          </select>
+        )}
+        <button
+          className={`button ${bookmarked ? "" : "secondary"}`}
+          onClick={() => {
+            setBookmarked(!bookmarked);
+            setPage(1);
+          }}
+        >
+          {bookmarked && <Check size={15} />}我的收藏
+        </button>
+      </div>
+      {(shelf === "COURSE" || kind === "COURSE") && (
+        <div className="exam-filters">
+          <select
+            aria-label="资料类型"
+            value={materialType}
+            onChange={(e) => change(setMaterialType, e.target.value)}
+          >
+            <option value="">全部类型</option>
+            {Object.entries(materialTypes).map(([k, v]) => (
+              <option key={k} value={k}>
+                {v}
+              </option>
+            ))}
+          </select>
+          <input
+            aria-label="适用学期"
+            placeholder="适用学期"
+            value={term}
+            onChange={(e) => change(setTerm, e.target.value)}
+          />
+          <input
+            aria-label="授课教师"
+            placeholder="授课教师"
+            value={teacher}
+            onChange={(e) => change(setTeacher, e.target.value)}
+          />
+          <input
+            aria-label="考试年份"
+            type="number"
+            min={1900}
+            max={2100}
+            placeholder="考试年份"
+            value={year}
+            onChange={(e) => change(setYear, e.target.value)}
+          />
+          <select
+            aria-label="答案情况"
+            value={answers}
+            onChange={(e) => change(setAnswers, e.target.value)}
+          >
+            <option value="">全部答案情况</option>
+            {Object.entries(answerLabels).map(([k, v]) => (
+              <option key={k} value={k}>
+                {v}
+              </option>
+            ))}
+          </select>
+        </div>
+      )}
+      {!shelf && (
+        <div className="tabs">
+          <button
+            className={!kind ? "selected" : ""}
+            onClick={() => change(setKind, "")}
+          >
+            全部内容
+          </button>
+          {Object.entries(kinds).map(([k, v]) => (
+            <button
+              key={k}
+              className={kind === k ? "selected" : ""}
+              onClick={() => change(setKind, k)}
+            >
+              {v}
+            </button>
+          ))}
+        </div>
+      )}
+      <ErrorBox message={resources.error || courses.error} />
+      {resources.loading && !resources.data ? (
+        <Loading />
+      ) : resources.data?.items.length ? (
+        <>
+          <p className="result-count">
+            找到 {resources.data.total ?? resources.data.items.length} 份内容 ·
+            按最新分享排序
+          </p>
+          <div className="resource-grid library-grid">
+            {resources.data.items.map((r) => (
+              <ResourceCard key={r.id} resource={r} />
+            ))}
+          </div>
+          {(resources.data.total || 0) > 24 && (
+            <div className="reader-pagination">
+              <button
+                className="button secondary small"
+                disabled={page <= 1}
+                onClick={() => setPage(page - 1)}
+              >
+                上一页
+              </button>
+              <span>
+                第 {page} / {Math.ceil(resources.data.total! / 24)} 页
+              </span>
+              <button
+                className="button secondary small"
+                disabled={page * 24 >= (resources.data.total || 0)}
+                onClick={() => setPage(page + 1)}
+              >
+                下一页
+              </button>
+            </div>
+          )}
+        </>
+      ) : (
+        <Empty title={q ? "还没找到这份内容" : "这一格书架，暂时还空着"}>
+          <Link
+            href={`/publish?category=MATERIAL_REQUEST${courseId ? "&courseId=" + courseId : ""}`}
+          >
+            找不到想要的？向同学求资料
+          </Link>
+        </Empty>
+      )}
+    </>
+  );
+}
+
+export function CoursesPage() {
+  const router = useRouter();
+  const [creating, setCreating] = useState(false),
+    [page, setPage] = useState(1),
+    [submitting, setSubmitting] = useState(false);
+  const courses = useApi<{
+      items: Course[];
+      total: number;
+      page: number;
+      pageSize: number;
+    }>(`/courses?page=${page}&limit=20`),
+    [error, setError] = useState(""),
+    [busy, setBusy] = useState("");
+  return (
+    <>
+      <PageTitle
+        eyebrow="LEARN TOGETHER"
+        title="在共同的课程里相遇。"
+        description="不分专业。关注正在学习的课程，也可以旁听感兴趣的知识。"
+        action={
+          <button className="button" onClick={() => setCreating(!creating)}>
+            <Plus size={17} />
+            {creating ? "收起表单" : "创建科目"}
+          </button>
+        }
+      />
+      <ErrorBox message={courses.error || error} />
+      {creating && (
+        <form
+          className="panel compact-form"
+          onSubmit={async (e) => {
+            e.preventDefault();
+            const data = new FormData(e.currentTarget);
+            setSubmitting(true);
+            setError("");
+            try {
+              const created = await mutate<Course>("/courses", {
+                name: data.get("name"),
+                description: data.get("description"),
+              });
+              setCreating(false);
+              refresh();
+              router.push(`/courses/${created.id}`);
+            } catch (e) {
+              setError((e as Error).message);
+            } finally {
+              setSubmitting(false);
+            }
+          }}
+        >
+          <Field label="科目名称">
+            <input
+              name="name"
+              required
+              maxLength={160}
+              placeholder="例如：线性代数"
+            />
+          </Field>
+          <Field label="课程简介（选填）">
+            <textarea
+              name="description"
+              maxLength={2000}
+              rows={3}
+              placeholder="这门课程学什么，适合哪些同学？"
+            />
+          </Field>
+          <p className="muted">
+            创建后所有书房成员都能看到，你会自动关注这门课程。
+          </p>
+          <button className="button" disabled={submitting}>
+            {submitting ? "正在创建…" : "确认创建"}
+          </button>
+        </form>
+      )}
+      {courses.loading ? (
+        <Loading />
+      ) : (
+        <div className="course-grid">
+          {courses.data?.items.map((c) => (
+            <section className="course-card" key={c.id}>
+              <BookOpen size={28} strokeWidth={1.2} />
+              <h2>{c.name}</h2>
+              <p>{c.description || "一起整理资料，也一起解决问题。"}</p>
+              <span className="muted">{c.resourceCount} 份资料</span>
+              <div className="course-actions">
+                <Link className="button secondary" href={`/courses/${c.id}`}>
+                  查看资料
+                </Link>
+                <button
+                  className={`button ${c.followed ? "secondary" : ""}`}
+                  disabled={busy === c.id}
+                  onClick={async () => {
+                    setBusy(c.id);
+                    setError("");
+                    try {
+                      await mutate(`/courses/${c.id}/follow`);
+                      refresh();
+                    } catch (e) {
+                      setError((e as Error).message);
+                    } finally {
+                      setBusy("");
+                    }
+                  }}
+                >
+                  {c.followed ? "已关注" : "关注课程"}
+                </button>
+              </div>
+            </section>
+          ))}
+        </div>
+      )}
+      {!courses.loading && !courses.data?.items.length && (
+        <Empty title="共同的课程，正在整理中" />
+      )}
+      {courses.data &&
+        (courses.data.total > courses.data.pageSize || page > 1) && (
+          <nav className="reader-pagination" aria-label="科目目录分页">
+            <button
+              className="button secondary small"
+              disabled={courses.loading || page <= 1}
+              onClick={() => setPage(page - 1)}
+            >
+              上一页
+            </button>
+            <span>
+              第 {page} /{" "}
+              {Math.max(
+                1,
+                Math.ceil(courses.data.total / courses.data.pageSize),
+              )}{" "}
+              页 · 共 {courses.data.total} 门科目
+            </span>
+            <button
+              className="button secondary small"
+              disabled={
+                courses.loading ||
+                page * courses.data.pageSize >= courses.data.total
+              }
+              onClick={() => setPage(page + 1)}
+            >
+              下一页
+            </button>
+          </nav>
+        )}
+    </>
+  );
+}

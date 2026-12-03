@@ -1,0 +1,468 @@
+"use client";
+import Link from "next/link";
+import { usePathname, useRouter } from "next/navigation";
+import { useState, type FormEvent } from "react";
+import {
+  BookOpen,
+  LayoutGrid,
+  Library,
+  MessagesSquare,
+  CalendarDays,
+  Plus,
+  Bell,
+  LogOut,
+  UserRound,
+  Shield,
+  Leaf,
+  Search,
+} from "lucide-react";
+import { mutate, refresh, useApi } from "@/lib/api";
+import { User, Notice } from "@/lib/models";
+import { Avatar, ErrorBox, Field, Loading, Empty } from "./ui";
+import {
+  Dashboard,
+  LibraryPage,
+  CoursesPage,
+  ResourcePage,
+  TopicsPage,
+  TopicPage,
+  PublishPage,
+  CheckinsPage,
+  ProfilePage,
+} from "./pages";
+import { AdminPage } from "./admin";
+import { ReaderPage } from "./reader";
+import { UploadPage, UploadDetail } from "./uploads";
+import { CourseHubPage } from "./course-hub";
+
+const navigation = [
+  { href: "/", label: "今日书房", icon: LayoutGrid },
+  { href: "/materials", label: "课程资料", icon: Library },
+  { href: "/books", label: "书籍与文章", icon: BookOpen },
+  { href: "/general", label: "通用资源", icon: Library },
+  { href: "/courses", label: "科目与复习", icon: BookOpen },
+  { href: "/topics", label: "交流广场", icon: MessagesSquare },
+  { href: "/checkins", label: "成长记录", icon: CalendarDays },
+];
+export function Bookroom() {
+  const me = useApi<{ user: User }>("/me"),
+    path = usePathname(),
+    router = useRouter();
+  const [noticeOpen, setNoticeOpen] = useState(false),
+    [logoutError, setLogoutError] = useState("");
+  const user = me.data?.user;
+  const notices = useApi<{ items: Notice[] }>(user ? "/notifications" : null);
+  if (me.loading && !me.data)
+    return (
+      <div className="full-loading">
+        <BookOpen size={34} />
+        <Loading />
+      </div>
+    );
+  if (!user)
+    return (
+      <Login
+        onDone={() => {
+          refresh();
+          if (path === "/login") router.push("/");
+        }}
+      />
+    );
+  const resourceMatch = path.match(/^\/resources\/([^/]+)(\/read)?$/),
+    topicMatch = path.match(/^\/topics\/([^/]+)$/);
+  const uploadMatch = path.match(/^\/uploads\/([^/]+)$/),
+    courseMatch = path.match(/^\/courses\/([^/]+)$/);
+  let content;
+  if (resourceMatch)
+    content = resourceMatch[2] ? (
+      <ReaderPage id={resourceMatch[1]} />
+    ) : (
+      <ResourcePage id={resourceMatch[1]} user={user} />
+    );
+  else if (topicMatch) content = <TopicPage id={topicMatch[1]} user={user} />;
+  else if ((uploadMatch || path === "/uploads") && user.role !== "ADMIN")
+    content = (
+      <Empty title="资料由管理员统一维护">
+        <p>可以在交流广场发起求资料话题，或在现有资料下补充讨论。</p>
+        <Link href="/publish?category=MATERIAL_REQUEST">发起求资料</Link>
+      </Empty>
+    );
+  else if (uploadMatch)
+    content = <UploadDetail key={uploadMatch[1]} id={uploadMatch[1]} />;
+  else if (path === "/uploads") content = <UploadPage />;
+  else if (courseMatch)
+    content = <CourseHubPage id={courseMatch[1]} user={user} />;
+  else if (path === "/library") content = <LibraryPage />;
+  else if (path === "/materials") content = <LibraryPage shelf="COURSE" />;
+  else if (path === "/books") content = <LibraryPage shelf="LITERATURE" />;
+  else if (path === "/general") content = <LibraryPage shelf="GENERAL" />;
+  else if (path === "/courses") content = <CoursesPage />;
+  else if (path === "/topics") content = <TopicsPage />;
+  else if (path === "/publish") content = <PublishPage />;
+  else if (path === "/checkins") content = <CheckinsPage user={user} />;
+  else if (path === "/me") content = <ProfilePage user={user} />;
+  else if (path === "/admin")
+    content =
+      user.role === "ADMIN" ? (
+        <AdminPage user={user} />
+      ) : (
+        <Empty title="这个位置仅向管理员开放" />
+      );
+  else if (path === "/" || path === "/login")
+    content = <Dashboard user={user} />;
+  else
+    content = (
+      <Empty title="这一页还没有内容">
+        <Link href="/">回到今日书房</Link>
+      </Empty>
+    );
+  const active =
+    navigation.find((n) =>
+      n.href === "/" ? path === "/" : path.startsWith(n.href),
+    )?.label || "我的书房";
+  return (
+    <div className="app-shell">
+      <aside className="sidebar">
+        <Link href="/" className="brand">
+          <span className="brand-symbol">
+            <BookOpen size={23} strokeWidth={1.5} />
+          </span>
+          <span>
+            {process.env.NEXT_PUBLIC_APP_NAME || "书房"}
+            <small>同学之间，分享所知</small>
+          </span>
+        </Link>
+        <p className="nav-label">我们的空间</p>
+        <nav aria-label="主要导航">
+          {navigation.map(({ href, label, icon: Icon }) => (
+            <Link
+              key={href}
+              href={href}
+              className={
+                (href === "/" ? path === "/" : path.startsWith(href))
+                  ? "nav-item active"
+                  : "nav-item"
+              }
+            >
+              <Icon size={19} strokeWidth={1.6} />
+              {label}
+              {href === "/" && <span className="nav-dot" />}
+            </Link>
+          ))}
+        </nav>
+        {user.role === "ADMIN" && (
+          <Link href="/uploads" className="button compose">
+            <Plus size={17} />
+            维护资料
+          </Link>
+        )}
+        <Link href="/publish" className="button compose">
+          <Plus size={17} />
+          写点什么
+        </Link>
+        <div className="sidebar-note">
+          <Leaf size={22} strokeWidth={1.1} />
+          <p>
+            一个人可以走得很快，
+            <br />
+            一起学习，可以走得更远。
+          </p>
+          <Link href="/courses">看看共同的课程</Link>
+        </div>
+        <div className="sidebar-bottom">
+          {user.role === "ADMIN" && (
+            <Link href="/admin" className="nav-item">
+              <Shield size={17} />
+              管理书房
+            </Link>
+          )}
+          <Link href="/me" className="user-profile">
+            <Avatar name={user.nickname} />
+            <span>
+              <strong>{user.nickname}</strong>
+              <small>{user.major || "书房成员"}</small>
+            </span>
+            <UserRound size={16} />
+          </Link>
+          <button
+            className="logout"
+            onClick={async () => {
+              try {
+                await mutate("/auth/logout");
+                refresh();
+              } catch (e) {
+                setLogoutError((e as Error).message);
+              }
+            }}
+          >
+            <LogOut size={14} />
+            退出登录
+          </button>
+          <ErrorBox message={logoutError} />
+        </div>
+      </aside>
+      <div className="workspace">
+        <header className="topbar">
+          <span className="breadcrumb">
+            我们的书房 <span>/</span> <strong>{active}</strong>
+          </span>
+          <div className="topbar-actions">
+            <Link
+              className="icon-button search-shortcut"
+              href="/library"
+              aria-label="搜索资料"
+            >
+              <Search size={18} />
+            </Link>
+            <span className="today-date">
+              {new Date().toLocaleDateString("zh-CN", {
+                timeZone: "Asia/Shanghai",
+                month: "long",
+                day: "numeric",
+                weekday: "long",
+              })}
+            </span>
+            <div className="notice-anchor">
+              <button
+                className="icon-button"
+                aria-label="通知"
+                aria-expanded={noticeOpen}
+                onClick={() => setNoticeOpen(!noticeOpen)}
+              >
+                <Bell size={19} />
+                {notices.data?.items.some((n) => !n.read) && (
+                  <span className="notice-dot" />
+                )}
+              </button>
+              {noticeOpen && (
+                <div className="notice-panel">
+                  <div className="section-title">
+                    <h2>书房来信</h2>
+                    <button
+                      className="text-button"
+                      onClick={async () => {
+                        await mutate("/notifications", {}, "PATCH");
+                        refresh();
+                      }}
+                    >
+                      全部已读
+                    </button>
+                  </div>
+                  <ErrorBox message={notices.error} />
+                  {notices.data?.items.length ? (
+                    notices.data.items.map((n) => (
+                      <Link
+                        key={n.id}
+                        className={`notice-item ${n.read ? "" : "unread"}`}
+                        href={
+                          /^\/(resources|topics|admin|checkins|me)(\/|$)/.test(
+                            n.href,
+                          )
+                            ? n.href
+                            : "/"
+                        }
+                        onClick={() => {
+                          setNoticeOpen(false);
+                          mutate("/notifications", { id: n.id }, "PATCH")
+                            .then(refresh)
+                            .catch(() => {});
+                        }}
+                      >
+                        {n.text}
+                        <small>
+                          {new Date(n.createdAt).toLocaleString("zh-CN", {
+                            timeZone: "Asia/Shanghai",
+                          })}
+                        </small>
+                      </Link>
+                    ))
+                  ) : (
+                    <p className="muted">暂时没有新消息。</p>
+                  )}
+                </div>
+              )}
+            </div>
+            <Link className="top-avatar" href="/me" aria-label="我的主页">
+              <Avatar name={user.nickname} small />
+            </Link>
+          </div>
+        </header>
+        <main
+          className={`main-content ${resourceMatch?.[2] ? "reader-main" : ""}`}
+          key={path}
+        >
+          {content}
+        </main>
+        <footer className="site-footer">
+          <BookOpen size={13} />
+          留一点时间，给阅读与彼此。<span>仅书房成员可见</span>
+        </footer>
+      </div>
+      <nav className="mobile-nav" aria-label="移动导航">
+        {[
+          { href: "/", label: "今日", icon: LayoutGrid },
+          { href: "/library", label: "书架", icon: Library },
+          { href: "/publish", label: "发布", icon: Plus },
+          { href: "/topics", label: "交流", icon: MessagesSquare },
+          { href: "/me", label: "我的", icon: UserRound },
+        ].map(({ href, label, icon: Icon }) => (
+          <Link
+            key={href}
+            href={href}
+            className={path === href ? "active" : ""}
+          >
+            <Icon size={21} />
+            <span>{label}</span>
+          </Link>
+        ))}
+      </nav>
+    </div>
+  );
+}
+
+function Login({ onDone }: { onDone: () => void }) {
+  const [register, setRegister] = useState(false),
+    [error, setError] = useState(""),
+    [busy, setBusy] = useState(false);
+  async function submit(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    setBusy(true);
+    setError("");
+    const f = new FormData(e.currentTarget);
+    try {
+      await mutate(
+        register ? "/auth/register" : "/auth/login",
+        Object.fromEntries(f),
+      );
+      onDone();
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <div className="login-page">
+      <section className="login-story">
+        <div className="brand">
+          <span className="brand-symbol">
+            <BookOpen size={25} />
+          </span>
+          <span>
+            {process.env.NEXT_PUBLIC_APP_NAME || "书房"}
+            <small>同学之间，分享所知</small>
+          </span>
+        </div>
+        <div className="login-editorial">
+          <p className="eyebrow">一间属于我们的线上书房</p>
+          <h1>
+            把好内容，
+            <br className="desktop-break" />
+            留在同学之间。
+          </h1>
+          <p>
+            一份笔记，一本好书，一个值得讨论的问题。
+            <br />
+            在这里，遇见知识，也遇见同行的人。
+          </p>
+          <div className="login-books">
+            <div>
+              读书
+              <br />
+              <small>与世界相遇</small>
+            </div>
+            <div>
+              学习
+              <br />
+              <small>把所知分享</small>
+            </div>
+            <div>
+              交流
+              <br />
+              <small>让想法生长</small>
+            </div>
+          </div>
+        </div>
+        <p className="login-footnote">留一点时间，给阅读与彼此。</p>
+      </section>
+      <section className="login-form-side">
+        <form className="login-form" onSubmit={submit}>
+          <span className="badge">邀请制 · 同学社区</span>
+          <h2>{register ? "认识一下，新同学" : "欢迎回到书房"}</h2>
+          <p className="muted">
+            {register
+              ? "带上同学分享的邀请码，一起加入。"
+              : "继续上次的阅读，看看同学们的新分享。"}
+          </p>
+          {register && (
+            <Field label="邀请码">
+              <input
+                name="inviteCode"
+                required
+                autoComplete="off"
+                placeholder="由书房管理员提供"
+                maxLength={200}
+              />
+            </Field>
+          )}
+          <Field label="用户名">
+            <input
+              name="username"
+              required
+              autoComplete="username"
+              placeholder="你的登录用户名"
+              minLength={3}
+              maxLength={32}
+            />
+          </Field>
+          {register && (
+            <Field label="昵称">
+              <input
+                name="nickname"
+                required
+                placeholder="希望同学们怎么称呼你"
+                maxLength={30}
+              />
+            </Field>
+          )}
+          <Field
+            label="密码"
+            hint={
+              register
+                ? "至少 10 位，建议组合使用字母、数字和符号。"
+                : undefined
+            }
+          >
+            <input
+              type="password"
+              name="password"
+              autoComplete={register ? "new-password" : "current-password"}
+              required
+              minLength={register ? 10 : 1}
+              maxLength={128}
+              placeholder="输入密码"
+            />
+          </Field>
+          <ErrorBox message={error} />
+          <button className="button full" disabled={busy}>
+            {busy ? "正在打开…" : register ? "加入书房" : "进入书房"}
+          </button>
+          <p className="login-switch">
+            {register ? "已经是书房成员？" : "第一次来到这里？"}
+            <button
+              type="button"
+              className="text-button"
+              onClick={() => {
+                setRegister(!register);
+                setError("");
+              }}
+            >
+              {register ? "登录" : "使用邀请码加入"}
+            </button>
+          </p>
+          <p className="privacy-note">资料、讨论与记录，仅向书房成员开放。</p>
+        </form>
+      </section>
+    </div>
+  );
+}

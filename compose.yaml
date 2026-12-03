@@ -1,0 +1,62 @@
+name: ${COMPOSE_PROJECT_NAME:-bookroom}
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: 10m
+    max-file: "3"
+services:
+  app:
+    image: ${BOOKROOM_IMAGE:-bookroom:latest}
+    build:
+      context: .
+      target: runner
+      args:
+        NEXT_PUBLIC_APP_NAME: ${NEXT_PUBLIC_APP_NAME:-书房}
+    env_file: .env
+    environment:
+      NODE_ENV: production
+      DATA_DIR: /data
+      DATABASE_URL: file:/database/bookroom.sqlite
+      NODE_OPTIONS: --max-old-space-size=224
+    volumes: [resources:/data, sqlite_database:/database]
+    ports: ["127.0.0.1:${APP_PORT:-3000}:3000"]
+    mem_limit: 448m
+    restart: unless-stopped
+    logging: *logging
+  caddy:
+    image: caddy:2-alpine
+    profiles: [caddy]
+    environment:
+      APP_DOMAIN: ${APP_DOMAIN:-localhost}
+    ports: ["80:80", "443:443", "443:443/udp"]
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    mem_limit: 48m
+    restart: unless-stopped
+    depends_on: [app]
+    logging: *logging
+  tools:
+    image: ${BOOKROOM_TOOLS_IMAGE:-bookroom-tools:latest}
+    build:
+      context: .
+      target: tools
+      args:
+        NEXT_PUBLIC_APP_NAME: ${NEXT_PUBLIC_APP_NAME:-书房}
+    profiles: [tools]
+    env_file: .env
+    environment:
+      DATA_DIR: /data
+      DATABASE_URL: file:/database/bookroom.sqlite
+      NODE_OPTIONS: --max-old-space-size=224
+    volumes: [resources:/data, sqlite_database:/database]
+    mem_limit: 448m
+    logging: *logging
+volumes:
+  # Retain the old PostgreSQL volume for rollback. Never run down -v or volume prune.
+  database:
+  sqlite_database:
+  resources:
+  caddy_data:
+  caddy_config:

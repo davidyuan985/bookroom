@@ -1,0 +1,12 @@
+{$APP_DOMAIN} {
+  encode zstd gzip
+  request_body {
+    max_size 210MB
+  }
+  header Strict-Transport-Security "max-age=31536000"
+  reverse_proxy app:3000 {
+    transport http {
+      response_header_timeout 16m
+    }
+  }
+}

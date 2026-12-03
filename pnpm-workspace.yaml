@@ -1,0 +1,10 @@
+onlyBuiltDependencies:
+  - better-sqlite3
+  - "@embedded-postgres/windows-x64"
+  - "@prisma/engines"
+  - prisma
+  - esbuild
+overrides:
+  "@xmldom/xmldom": ^0.8.15
+  effect: ^3.22.1
+  minimatch: ^11.0.1

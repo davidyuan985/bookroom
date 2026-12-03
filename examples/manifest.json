@@ -1,0 +1,15 @@
+{
+  "version": 1,
+  "items": [
+    {
+      "key": "first-reading-note-v1",
+      "title": "从一页开始：共读手记",
+      "kind": "LITERATURE",
+      "file": "reading-note.txt",
+      "author": "书房示例",
+      "source": "原创演示内容",
+      "description": "用于体验文本阅读器的示例文章。请替换为你准备分享的文章或书籍。",
+      "tags": ["阅读", "示例"]
+    }
+  ]
+}

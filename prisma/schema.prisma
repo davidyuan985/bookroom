@@ -1,0 +1,415 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+}
+
+enum Role {
+  ADMIN
+  MEMBER
+}
+
+enum ResourceKind {
+  COURSE
+  GENERAL
+  LITERATURE
+}
+
+enum FileFormat {
+  pdf
+  epub
+  txt
+  docx
+  pptx
+  xlsx
+  jpg
+  png
+  webp
+}
+
+enum ResourceStatus {
+  DRAFT
+  PUBLISHED
+  HIDDEN
+}
+
+enum ImportStatus {
+  PENDING
+  UPLOADED
+  PUBLISHED
+}
+
+enum Category {
+  QUESTION
+  READING
+  WRITING
+  GENERAL
+  MATERIAL_REQUEST
+}
+
+enum TargetType {
+  RESOURCE
+  TOPIC
+  COMMENT
+}
+
+enum CheckInType {
+  STUDY
+  READING
+  WRITING
+  OTHER
+}
+
+enum Visibility {
+  MEMBERS
+  PRIVATE
+}
+
+model User {
+  id            String         @id @default(uuid())
+  username      String         @unique
+  passwordHash  String
+  nickname      String
+  role          Role           @default(MEMBER)
+  major         String?
+  year          String?
+  bio           String?
+  disabled      Boolean        @default(false)
+  createdAt     DateTime       @default(now())
+  sessions      Session[]
+  tokens        ImportToken[]
+  resources     Resource[]
+  topics        Topic[]
+  comments      Comment[]
+  notifications Notification[]
+  reports       Report[]
+  follows       Follow[]
+  bookmarks     Bookmark[]
+  progress      Progress[]
+  checkins      CheckIn[]
+  imports       ImportRecord[]
+  packs         Pack[]
+}
+
+model Session {
+  hash      String   @id
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  expiresAt DateTime
+
+  @@index([userId])
+  @@index([expiresAt])
+}
+
+model Invite {
+  id        String   @id @default(uuid())
+  codeHash  String   @unique
+  maxUses   Int
+  uses      Int      @default(0)
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+}
+
+model ImportToken {
+  id        String   @id @default(uuid())
+  ownerId   String
+  owner     User     @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  hash      String   @unique
+  label     String
+  revoked   Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  @@index([ownerId])
+}
+
+model Course {
+  id          String     @id @default(uuid())
+  slug        String     @unique
+  name          String
+  nameKey       String @unique
+  description String     @default("")
+  aliases     Json @default("[]")
+  packs       Pack[]
+  follows     Follow[]
+  resources   Resource[]
+  topics      Topic[]
+}
+
+model Follow {
+  userId   String
+  courseId String
+  user     User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  course   Course @relation(fields: [courseId], references: [id], onDelete: Cascade)
+
+  @@id([userId, courseId])
+}
+
+model Resource {
+  id           String         @id @default(uuid())
+  title        String
+  kind         ResourceKind
+  author       String         @default("")
+  source       String         @default("")
+  description  String         @default("")
+  tags         Json       @default("[]")
+  courseId     String?
+  course       Course?        @relation(fields: [courseId], references: [id], onDelete: SetNull)
+  uploadedById String
+  uploadedBy   User           @relation(fields: [uploadedById], references: [id])
+  format       FileFormat
+  fileSize     Int
+  assetKey     String?        @unique
+  status       ResourceStatus @default(DRAFT)
+  createdAt    DateTime       @default(now())
+  publishedAt  DateTime?
+  bookmarks    Bookmark[]
+  progress     Progress[]
+  comments     Comment[]
+  importRecord ImportRecord?
+  fileName     String @default("")
+  materialType MaterialType @default(OTHER)
+  term         String @default("")
+  teacher      String @default("")
+  examYear     Int?
+  examType     String @default("")
+  answerStatus AnswerStatus @default(UNKNOWN)
+  scope        String @default("")
+  usageAdvice  String @default("")
+  assets       Asset[]
+  jobs         Job[]
+  packItems    PackItem[]
+  attachments  Comment[] @relation("AttachedResource")
+  suggestion   Json?
+  uploadRequestId String?
+  sourceTopicId String?
+  @@index([uploadedById, createdAt])
+
+  @@index([status, publishedAt])
+  @@index([courseId, status])
+}
+
+model ImportRecord {
+  id           String       @id @default(uuid())
+  ownerId      String
+  owner        User         @relation(fields: [ownerId], references: [id])
+  key          String
+  metadataHash String
+  sha256       String
+  size         Int
+  resourceId   String       @unique
+  resource     Resource     @relation(fields: [resourceId], references: [id], onDelete: Cascade)
+  status       ImportStatus @default(PENDING)
+  uploadId     String?      @unique
+  leaseUntil   DateTime?
+  createdAt    DateTime     @default(now())
+
+  @@unique([ownerId, key])
+  @@index([leaseUntil])
+}
+
+model Bookmark {
+  userId     String
+  resourceId String
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  resource   Resource @relation(fields: [resourceId], references: [id], onDelete: Cascade)
+
+  @@id([userId, resourceId])
+}
+
+model Progress {
+  userId     String
+  resourceId String
+  user       User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  resource   Resource   @relation(fields: [resourceId], references: [id], onDelete: Cascade)
+  format     FileFormat
+  position   String
+  percentage Float
+
+  @@id([userId, resourceId])
+}
+
+model Topic {
+  id        String    @id @default(uuid())
+  title     String
+  content   String
+  category  Category
+  courseId  String?
+  course    Course?   @relation(fields: [courseId], references: [id], onDelete: SetNull)
+  authorId  String
+  author    User      @relation(fields: [authorId], references: [id])
+  requestedType String @default("")
+  term String @default("")
+  resolved  Boolean   @default(false)
+  hidden    Boolean   @default(false)
+  createdAt DateTime  @default(now())
+  comments  Comment[]
+
+  @@index([hidden, createdAt])
+  @@index([courseId])
+}
+
+model Comment {
+  id         String    @id @default(uuid())
+  content    String
+  authorId   String
+  author     User      @relation(fields: [authorId], references: [id])
+  topicId    String?
+  topic      Topic?    @relation(fields: [topicId], references: [id], onDelete: Cascade)
+  resourceId String?
+  resource   Resource? @relation(fields: [resourceId], references: [id], onDelete: Cascade)
+  attachedResourceId String?
+  attachedResource Resource? @relation("AttachedResource", fields: [attachedResourceId], references: [id], onDelete: SetNull)
+  parentId   String?
+  parent     Comment?  @relation("Replies", fields: [parentId], references: [id], onDelete: Cascade)
+  replies    Comment[] @relation("Replies")
+  deleted    Boolean   @default(false)
+  createdAt  DateTime  @default(now())
+
+  @@index([topicId, createdAt])
+  @@index([resourceId, createdAt])
+  @@index([parentId])
+}
+
+model CheckIn {
+  id         String      @id @default(uuid())
+  userId     String
+  user       User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  date       String
+  content    String
+  type       CheckInType
+  visibility Visibility
+  minutes    Int?
+  createdAt  DateTime    @default(now())
+
+  @@unique([userId, date])
+  @@index([date, visibility])
+}
+
+model Quote {
+  id     String @id @default(uuid())
+  date   String @unique
+  text   String
+  author String
+  source String @default("")
+}
+
+model Notification {
+  id        String   @id @default(uuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  text      String
+  href      String
+  read      Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  @@index([userId, createdAt])
+}
+
+model Report {
+  id         String     @id @default(uuid())
+  userId     String
+  user       User       @relation(fields: [userId], references: [id])
+  targetType TargetType
+  targetId   String
+  reason     String
+  category String @default("OTHER")
+  resolved   Boolean    @default(false)
+  createdAt  DateTime   @default(now())
+
+  @@index([resolved, createdAt])
+}
+
+enum MaterialType {
+  SLIDES
+  NOTES
+  SUMMARY
+  EXAM
+  EXERCISE
+  LAB
+  OTHER
+}
+enum AnswerStatus {
+  INCLUDED
+  NONE
+  UNKNOWN
+}
+model Asset {
+  id String @id @default(uuid())
+  resourceId String
+  resource Resource @relation(fields:[resourceId], references:[id], onDelete:Cascade)
+  fileName String
+  format FileFormat
+  fileSize Int
+  order Int @default(0)
+  storageKey String? @unique
+  sha256 String @default("")
+  complete Boolean @default(false)
+  leaseUntil DateTime?
+  createdAt DateTime @default(now())
+  textCache Json?
+  @@index([resourceId, order])
+}
+model Job {
+  id String @id @default(uuid())
+  resourceId String
+  resource Resource @relation(fields:[resourceId], references:[id], onDelete:Cascade)
+  userId String
+  status String @default("PENDING")
+  attempts Int @default(0)
+  leaseUntil DateTime?
+  error String @default("")
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  @@index([status, leaseUntil])
+  @@index([userId, createdAt])
+}
+model AiAttempt {
+  inputTokens Int @default(0)
+  outputTokens Int @default(0)
+  id String @id @default(uuid())
+  userId String
+  resourceId String
+  requestKey String
+  status String @default("PENDING")
+  result Json?
+  httpStatus Int @default(200)
+  createdAt DateTime @default(now())
+  leaseUntil DateTime
+  @@unique([userId, requestKey])
+  @@index([createdAt, status])
+}
+model Pack {
+  id String @id @default(uuid())
+  courseId String
+  course Course @relation(fields:[courseId], references:[id], onDelete:Cascade)
+  authorId String
+  author User @relation(fields:[authorId], references:[id], onDelete:Cascade)
+  title String
+  description String @default("")
+  term String @default("")
+  missing Json @default("[]")
+  updatedAt DateTime @updatedAt
+  items PackItem[]
+}
+model PackItem {
+  packId String
+  pack Pack @relation(fields:[packId], references:[id], onDelete:Cascade)
+  resourceId String
+  resource Resource @relation(fields:[resourceId], references:[id], onDelete:Cascade)
+  note String @default("")
+  order Int @default(0)
+  @@id([packId, resourceId])
+}
+model UsageEvent {
+  id String @id @default(uuid())
+  userId String
+  purpose String
+  inputTokens Int @default(0)
+  outputTokens Int @default(0)
+  subjectId String?
+  createdAt DateTime @default(now())
+  @@index([userId, purpose, createdAt])
+  @@index([purpose, createdAt])
+}

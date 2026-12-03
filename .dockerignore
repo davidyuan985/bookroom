@@ -1,0 +1,14 @@
+node_modules
+.next
+.git
+.env*
+data
+.local
+.superpowers
+.backups
+test-results
+playwright-report
+coverage
+*.log
+public/pdf.worker.min.mjs
+public/pdf-assets
