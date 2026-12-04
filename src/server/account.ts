@@ -6,6 +6,11 @@ import { removeAvatar, uploadAvatar } from "./avatar";
 import { body, id, json, limit, optionalText, textField } from "./http";
 import { missing } from "./errors";
 import { beijingDate } from "./security";
+import {
+  computeFortune,
+  drawQuoteForUser,
+  getCheckInStats,
+} from "./fortune";
 
 const entrySelect = {
   id: true,
@@ -94,13 +99,60 @@ export async function account(req: Request, route: string, user: Member) {
         }),
       );
     }
-    case "GET /quotes/today":
+    case "GET /quotes/today": {
+      const today = beijingDate();
+      const stats = await getCheckInStats(user.id, today);
+      if (!stats.checkedIn) {
+        return json({
+          checkedIn: false,
+          streak: stats.streak,
+          totalDays: stats.totalDays,
+          fortune: null,
+          quote: null,
+        });
+      }
+      const [fortune, quote] = await Promise.all([
+        Promise.resolve(
+          computeFortune(user.id, today, stats.streak, stats.totalDays),
+        ),
+        drawQuoteForUser(user.id, today),
+      ]);
       return json({
-        quote: await db.quote.findFirst({
-          where: { date: { lte: beijingDate() } },
-          orderBy: { date: "desc" },
-        }),
+        checkedIn: true,
+        streak: stats.streak,
+        totalDays: stats.totalDays,
+        fortune,
+        quote,
       });
+    }
+    case "POST /quotes/checkin": {
+      const today = beijingDate();
+      await db.checkIn.upsert({
+        where: { userId_date: { userId: user.id, date: today } },
+        create: {
+          userId: user.id,
+          date: today,
+          content: "已完成今日书房签到",
+          type: "STUDY",
+          visibility: "MEMBERS",
+        },
+        update: {},
+      });
+      const stats = await getCheckInStats(user.id, today);
+      const [fortune, quote] = await Promise.all([
+        Promise.resolve(
+          computeFortune(user.id, today, stats.streak, stats.totalDays),
+        ),
+        drawQuoteForUser(user.id, today),
+      ]);
+      return json({
+        checkedIn: true,
+        streak: stats.streak,
+        totalDays: stats.totalDays,
+        fortune,
+        quote,
+      });
+    }
     case "GET /notifications":
       return json({
         items: await db.notification.findMany({

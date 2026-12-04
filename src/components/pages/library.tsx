@@ -8,6 +8,7 @@ import {
   Check,
   Plus,
   Quote as QuoteIcon,
+  Sparkles,
   Users,
   MessageCircle,
   ArrowUpRight,
@@ -38,13 +39,35 @@ import {
   Field,
 } from "../ui";
 
+type FortuneItem = { title: string; detail: string };
+type DailyFortune = {
+  date: string;
+  level: string;
+  tone: "good" | "neutral" | "warn";
+  summary: string;
+  good: FortuneItem[];
+  bad: FortuneItem[];
+  streak: number;
+  totalDays: number;
+};
+type QuoteTodayResponse = {
+  checkedIn: boolean;
+  streak: number;
+  totalDays: number;
+  fortune: DailyFortune | null;
+  quote: Quote | null;
+};
+
 export function Dashboard({ user }: { user: User }) {
   const [following, setFollowing] = useState(false);
+  const [quoteOpened, setQuoteOpened] = useState(false);
+  const [signing, setSigning] = useState(false);
+  const [signError, setSignError] = useState("");
   const resources = useApi<{ items: Resource[] }>(
       `/resources?kind=COURSE&limit=6${following ? "&following=1" : ""}`,
     ),
     topics = useApi<{ items: Topic[] }>("/topics?limit=3"),
-    quote = useApi<{ quote: Quote | null }>("/quotes/today"),
+    quote = useApi<QuoteTodayResponse>("/quotes/today"),
     courses = useApi<{ items: Course[] }>("/courses?limit=50"),
     checkins = useApi<{ items: CheckIn[] }>("/checkins?limit=4"),
     stats = useApi<{
@@ -75,6 +98,22 @@ export function Dashboard({ user }: { user: User }) {
             ? "下午好"
             : "晚上好";
   const q = quote.data?.quote;
+  const fortune = quote.data?.fortune;
+  const checkedIn = Boolean(quote.data?.checkedIn);
+  async function handleCheckIn() {
+    if (signing) return;
+    setSigning(true);
+    setSignError("");
+    try {
+      await mutate("/quotes/checkin", {});
+      setQuoteOpened(false);
+      refresh();
+    } catch (e) {
+      setSignError((e as Error).message);
+    } finally {
+      setSigning(false);
+    }
+  }
   return (
     <>
       <PageTitle
@@ -90,21 +129,99 @@ export function Dashboard({ user }: { user: User }) {
       />
       <div className="dashboard-columns">
         <div className="dashboard-primary">
-          <section className="quote-panel">
+          <section className="quote-panel fortune-panel">
             <div className="quote-label">
-              <span>每日赠语</span>
-              <span>{q ? dateText(q.date) : "给每一个来到这里的人"}</span>
+              <span>每日签到 · 书房运势</span>
+              <span>
+                {checkedIn && fortune
+                  ? `连续签到 ${fortune.streak} 天 · 累计 ${fortune.totalDays} 天`
+                  : quote.data
+                    ? `已连续 ${quote.data.streak} 天 · 累计 ${quote.data.totalDays} 天`
+                    : "给每一个来到这里的人"}
+              </span>
             </div>
-            <QuoteIcon className="quote-symbol" size={44} strokeWidth={1} />
-            <blockquote>
-              {q?.text || "把今天学到的，留给明天的自己。"}
-            </blockquote>
-            <p>
-              {q
-                ? `— ${q.author}${q.source ? ` · ${q.source}` : ""}`
-                : "从一页书、一个问题开始。"}
-            </p>
-            <ErrorBox message={quote.error} />
+            {!checkedIn ? (
+              <div className="fortune-locked">
+                <p className="fortune-prompt">
+                  今天尚未签到，点击抽取今日运势、校园宜忌与你的专属赠语。
+                </p>
+                <button
+                  type="button"
+                  className="button"
+                  disabled={signing}
+                  onClick={handleCheckIn}
+                >
+                  <Sparkles size={16} />
+                  {signing ? "正在抽签…" : "今日签到"}
+                </button>
+              </div>
+            ) : (
+              <>
+                {fortune && (
+                  <div className="fortune-body">
+                    <div className="fortune-head">
+                      <span className={`fortune-badge ${fortune.tone}`}>
+                        § {fortune.level} §
+                      </span>
+                      <span className="fortune-summary">{fortune.summary}</span>
+                    </div>
+                    <div className="fortune-grid">
+                      <div className="fortune-col">
+                        {fortune.good.map((item) => (
+                          <div key={item.title} className="fortune-item good">
+                            <span className="fortune-tag">宜</span>
+                            <div>
+                              <strong>{item.title}</strong>
+                              <small>{item.detail}</small>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                      <div className="fortune-col">
+                        {fortune.bad.map((item) => (
+                          <div key={item.title} className="fortune-item bad">
+                            <span className="fortune-tag">忌</span>
+                            <div>
+                              <strong>{item.title}</strong>
+                              <small>{item.detail}</small>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  </div>
+                )}
+                <div className="quote-reveal">
+                  {!quoteOpened ? (
+                    <button
+                      type="button"
+                      className="button secondary"
+                      onClick={() => setQuoteOpened(true)}
+                    >
+                      <QuoteIcon size={15} />
+                      点开今日赠语
+                    </button>
+                  ) : (
+                    <div className="quote-opened">
+                      <QuoteIcon
+                        className="quote-symbol"
+                        size={36}
+                        strokeWidth={1}
+                      />
+                      <blockquote>
+                        {q?.text || "把今天学到的，留给明天的自己。"}
+                      </blockquote>
+                      <p>
+                        {q
+                          ? `— ${q.author}${q.source ? ` · ${q.source}` : ""}`
+                          : "从一页书、一个问题开始。"}
+                      </p>
+                    </div>
+                  )}
+                </div>
+              </>
+            )}
+            <ErrorBox message={signError || quote.error} />
             <div className="quote-decoration" aria-hidden="true">
               <span />
               <span />
