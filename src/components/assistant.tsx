@@ -246,6 +246,7 @@ export function ResourceAssistant({
     [question, setQuestion] = useState(""),
     [turns, setTurns] = useState<Turn[]>([]),
     [busy, setBusy] = useState(false),
+    [elapsedSec, setElapsedSec] = useState(0),
     [error, setError] = useState(""),
     [remaining, setRemaining] = useState<number | null>(null),
     [contextBytes, setContextBytes] = useState(0);
@@ -279,6 +280,14 @@ export function ResourceAssistant({
       behavior: "smooth",
     });
   }, [turns, busy]);
+  useEffect(() => {
+    if (!busy) {
+      setElapsedSec(0);
+      return;
+    }
+    const timer = setInterval(() => setElapsedSec((s) => s + 1), 1000);
+    return () => clearInterval(timer);
+  }, [busy]);
   async function ask() {
     const text = question.trim();
     if (!text || busy) return;
@@ -292,7 +301,7 @@ export function ResourceAssistant({
         question: text,
         history: turns
           .slice(-4)
-          .map((t) => ({ role: t.role, content: t.content })),
+          .map((t) => ({ role: t.role, content: t.content.slice(0, 12000) })),
         requestKey: attempt.current!.key,
         ...(locator ? { locator: locator.slice(0, 200) } : {}),
       });
@@ -443,7 +452,9 @@ export function ResourceAssistant({
             {busy && (
               <p className="assistant-wait" role="status">
                 <LoaderCircle size={15} className="spin" />
-                正在查找资料中的依据…
+                {elapsedSec < 4
+                  ? "正在查找资料中的依据…"
+                  : `正在结合资料组织教学讲解（已等待 ${elapsedSec}s）…`}
               </p>
             )}
           </div>

@@ -6,7 +6,6 @@ import {
   FileText,
   MessageCircle,
   Bookmark,
-  LoaderCircle,
   Search,
 } from "lucide-react";
 import {
@@ -58,8 +57,22 @@ export function ErrorBox({ message }: { message?: string }) {
 }
 export function Loading() {
   return (
-    <div className="loading" role="status">
-      <LoaderCircle className="spin" size={20} /> 正在打开书房…
+    <div className="skeleton-shell" role="status" aria-label="正在打开书房…">
+      <div className="skeleton-header">
+        <span className="skeleton-block skeleton-eyebrow" />
+        <span className="skeleton-block skeleton-title" />
+        <span className="skeleton-block skeleton-sub" />
+      </div>
+      <div className="skeleton-grid">
+        <div className="skeleton-card">
+          <span className="skeleton-block skeleton-line" />
+          <span className="skeleton-block skeleton-line short" />
+        </div>
+        <div className="skeleton-card">
+          <span className="skeleton-block skeleton-line" />
+          <span className="skeleton-block skeleton-line short" />
+        </div>
+      </div>
     </div>
   );
 }

@@ -16,7 +16,7 @@ import {
   Leaf,
   Search,
 } from "lucide-react";
-import { mutate, refresh, useApi } from "@/lib/api";
+import { clearApiCache, mutate, refresh, useApi } from "@/lib/api";
 import { User, Notice } from "@/lib/models";
 import { Avatar, ErrorBox, Field, Loading, Empty } from "./ui";
 import {
@@ -193,6 +193,7 @@ export function Bookroom() {
             onClick={async () => {
               try {
                 await mutate("/auth/logout");
+                clearApiCache();
                 refresh();
               } catch (e) {
                 setLogoutError((e as Error).message);
@@ -297,7 +298,7 @@ export function Bookroom() {
           </div>
         </header>
         <main
-          className={`main-content ${resourceMatch?.[2] ? "reader-main" : ""}`}
+          className={`main-content ${resourceMatch?.[2] ? "reader-main" : ""} page-enter`}
           key={path}
         >
           {content}

@@ -11,7 +11,7 @@ import {
   Shield,
   Leaf,
 } from "lucide-react";
-import { useApi, mutate, refresh } from "@/lib/api";
+import { clearApiCache, useApi, mutate, refresh } from "@/lib/api";
 import {
   User,
   CheckIn,
@@ -423,6 +423,7 @@ export function ProfilePage({ user }: { user: User }) {
             onClick={async () => {
               try {
                 await mutate("/auth/logout");
+                clearApiCache();
                 refresh();
               } catch (e) {
                 setError((e as Error).message);

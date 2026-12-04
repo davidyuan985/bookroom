@@ -244,7 +244,7 @@ export async function ask(req: Request, resourceId: string, user: Member) {
             z
               .object({
                 role: z.enum(["user", "assistant"]),
-                content: z.string().max(4000),
+                content: z.string().max(16000),
               })
               .strict(),
           )

@@ -234,6 +234,18 @@ describe.skipIf(!enabled)(
       expect(await db.aiAttempt.count({ where: { userId: uid } })).toBe(2);
       mode = "ok";
     });
+    it("accepts long assistant history turns over 4000 chars without 400", async () => {
+      mode = "ok";
+      const res = await call("resources/" + resource + "/ask", {
+        question: "继续展开说说",
+        requestKey: randomUUID(),
+        history: [
+          { role: "user", content: "第一轮问题" },
+          { role: "assistant", content: "教学讲解".repeat(1500) },
+        ],
+      });
+      expect(res.status).toBe(200);
+    });
     it("returns timeout without repeating the same request", async () => {
       mode = "hang";
       const key = randomUUID();
