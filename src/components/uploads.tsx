@@ -48,9 +48,11 @@ export function UploadPage() {
       pageSize: number;
     }>(`/uploads?page=${page}&limit=20`),
     courses = useApi<{ items: Course[] }>("/courses?limit=50"),
-    status = useApi<{ configured: boolean; cloudProcessing: boolean }>(
-      "/ai/status",
-    );
+    status = useApi<{
+      configured: boolean;
+      cloudProcessing: boolean;
+      lightArrange?: boolean;
+    }>("/ai/status");
   const batch = useRef<{ signature: string; key: string } | null>(null);
   const [files, setFiles] = useState<File[]>([]),
     [group, setGroup] = useState(true),
@@ -165,7 +167,11 @@ export function UploadPage() {
               (await response.json()).error || "上传失败，草稿已保留",
             );
         }
-        if (useAi && status.data?.configured && status.data.cloudProcessing) {
+        if (
+          useAi &&
+          status.data?.configured &&
+          (status.data.cloudProcessing || status.data.lightArrange)
+        ) {
           setProgress("已上传，正在提交智能整理…");
           await mutate(`/uploads/${resource.id}/arrange`, {});
         }
@@ -286,20 +292,24 @@ export function UploadPage() {
               checked={
                 useAi &&
                 !!status.data?.configured &&
-                !!status.data.cloudProcessing
+                !!(status.data.cloudProcessing || status.data.lightArrange)
               }
               disabled={
-                busy || !status.data?.configured || !status.data.cloudProcessing
+                busy ||
+                !status.data?.configured ||
+                !(status.data.cloudProcessing || status.data.lightArrange)
               }
               onChange={(e) => setUseAi(e.target.checked)}
             />
             使用智能整理，建议标题、科目和上架区域
           </label>
           <p className="muted">
-            {!status.data?.cloudProcessing
+            {!(status.data?.cloudProcessing || status.data?.lightArrange)
               ? "本地维护模式：请由本地 agent 整理并导入正文；这里可核对和发布资料。"
               : status.data?.configured
-                ? "启用后将向 DeepSeek 发送资料摘录或图片分析副本，发布前由你确认。"
+                ? status.data.cloudProcessing
+                  ? "启用后将向 DeepSeek 发送资料摘录或图片分析副本，发布前由你确认。"
+                  : "启用后将提取轻量纯文本摘要发送给 DeepSeek 自动建议分类与标签，发布前由你确认。"
                 : "智能整理暂未启用。你可以上传后手动整理并发布。"}
           </p>
           <ErrorBox message={error} />
@@ -435,9 +445,11 @@ function fields(r: Resource): DraftFields {
 export function UploadDetail({ id }: { id: string }) {
   const draft = useApi<Resource>(`/uploads/${id}`),
     courses = useApi<{ items: Course[] }>("/courses?limit=50"),
-    ai = useApi<{ configured: boolean; cloudProcessing: boolean }>(
-      "/ai/status",
-    ),
+    ai = useApi<{
+      configured: boolean;
+      cloudProcessing: boolean;
+      lightArrange?: boolean;
+    }>("/ai/status"),
     [value, setValue] = useState<DraftFields | null>(null),
     [order, setOrder] = useState<string[]>([]),
     [busy, setBusy] = useState(false),
@@ -756,7 +768,7 @@ export function UploadDetail({ id }: { id: string }) {
                 busy ||
                 pending ||
                 !ai.data?.configured ||
-                !ai.data.cloudProcessing
+                !(ai.data.cloudProcessing || ai.data.lightArrange)
               }
               onClick={async () => {
                 setBusy(true);
@@ -776,14 +788,15 @@ export function UploadDetail({ id }: { id: string }) {
             >
               {pending ? "整理中…" : "智能整理"}
             </button>
-            {!ai.data?.cloudProcessing && (
+            {!(ai.data?.cloudProcessing || ai.data?.lightArrange) && (
               <p className="muted">
                 云端整理已关闭，请使用本地 agent 整理后导入。已有建议仍可参考。
               </p>
             )}
-            {ai.data?.cloudProcessing && !ai.data.configured && (
-              <p className="muted">智能整理暂未启用，可先手动发布。</p>
-            )}
+            {(ai.data?.cloudProcessing || ai.data?.lightArrange) &&
+              !ai.data.configured && (
+                <p className="muted">智能整理暂未启用，可先手动发布。</p>
+              )}
             {r.suggestion && (
               <>
                 <SamplingDisclosure suggestion={r.suggestion} />

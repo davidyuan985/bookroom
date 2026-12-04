@@ -52,6 +52,12 @@ export function Bookroom() {
     [logoutError, setLogoutError] = useState("");
   const user = me.data?.user;
   const notices = useApi<{ items: Notice[] }>(user ? "/notifications" : null);
+  const aiStatus = useApi<{ memberUploads?: boolean }>(
+    user ? "/ai/status" : null,
+  );
+  const canUpload = Boolean(
+    user && (user.role === "ADMIN" || aiStatus.data?.memberUploads),
+  );
   if (me.loading && !me.data)
     return (
       <div className="full-loading">
@@ -80,7 +86,7 @@ export function Bookroom() {
       <ResourcePage id={resourceMatch[1]} user={user} />
     );
   else if (topicMatch) content = <TopicPage id={topicMatch[1]} user={user} />;
-  else if ((uploadMatch || path === "/uploads") && user.role !== "ADMIN")
+  else if ((uploadMatch || path === "/uploads") && !canUpload)
     content = (
       <Empty title="资料由管理员统一维护">
         <p>可以在交流广场发起求资料话题，或在现有资料下补充讨论。</p>
@@ -150,10 +156,10 @@ export function Bookroom() {
             </Link>
           ))}
         </nav>
-        {user.role === "ADMIN" && (
+        {canUpload && (
           <Link href="/uploads" className="button compose">
             <Plus size={17} />
-            维护资料
+            {user.role === "ADMIN" ? "维护资料" : "上传资料"}
           </Link>
         )}
         <Link href="/publish" className="button compose">

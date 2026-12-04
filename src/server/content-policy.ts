@@ -4,6 +4,9 @@ export function contentPolicy() {
   return {
     mode: cloudProcessing ? "cloud" : "local",
     cloudProcessing,
-    memberUploads: cloudProcessing,
+    memberUploads:
+      cloudProcessing || process.env.ENABLE_MEMBER_UPLOADS === "1",
+    lightArrange:
+      cloudProcessing || process.env.ENABLE_LIGHT_ARRANGE === "1",
   } as const;
 }

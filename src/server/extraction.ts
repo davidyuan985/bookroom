@@ -36,7 +36,11 @@ export async function extractBytes(
   bytes: Buffer,
   format: string,
   assetId = "text",
+  limits?: { maxText?: number; maxInput?: number; maxPages?: number },
 ): Promise<Extracted> {
+  const textLimit = limits?.maxText ?? maxText;
+  const inputLimit = limits?.maxInput ?? maxInput;
+  const pageLimit = limits?.maxPages ?? 40;
   let truncated = false;
   const chunks: TextChunk[] = [];
   let count = 0;
@@ -46,7 +50,7 @@ export async function extractBytes(
       .replace(/[ \t]+/g, " ")
       .trim();
     if (!clean) return;
-    const remaining = maxText - count;
+    const remaining = textLimit - count;
     if (clean.length > remaining) truncated = true;
     const text = clean.slice(0, Math.max(0, remaining));
     for (let i = 0; i < text.length; i += 2000)
@@ -59,7 +63,7 @@ export async function extractBytes(
       });
     count += text.length;
   }
-  if (bytes.length > maxInput) return { chunks: [], truncated: true };
+  if (bytes.length > inputLimit) return { chunks: [], truncated: true };
   if (format === "txt") {
     add(new TextDecoder("utf-8", { fatal: true }).decode(bytes), "正文");
   } else if (["docx", "epub", "pptx", "xlsx"].includes(format)) {
@@ -119,10 +123,10 @@ export async function extractBytes(
               String(row["@r"] ?? index + 1) +
               " 行",
           );
-          if (count >= maxText) break;
+          if (count >= textLimit) break;
         }
         if (rows.length > 10000) truncated = true;
-        if (count >= maxText) break;
+        if (count >= textLimit) break;
       }
     } else
       for (const [name, xml] of archive.parts) {
@@ -146,7 +150,7 @@ export async function extractBytes(
               ? "文档正文"
               : "章节 " + ([...archive.parts.keys()].indexOf(name) + 1),
         );
-        if (count >= maxText) break;
+        if (count >= textLimit) break;
       }
   } else if (format === "pdf") {
     const canvas = await import("@napi-rs/canvas");
@@ -163,7 +167,7 @@ export async function extractBytes(
     });
     const doc = await task.promise;
     try {
-      const pages = Math.min(doc.numPages, 40);
+      const pages = Math.min(doc.numPages, pageLimit);
       if (doc.numPages > pages) truncated = true;
       for (let i = 1; i <= pages; i++) {
         const page = await doc.getPage(i);
@@ -173,7 +177,7 @@ export async function extractBytes(
           "第 " + i + " 页",
         );
         page.cleanup();
-        if (count >= maxText) break;
+        if (count >= textLimit) break;
       }
       if (!chunks.length) truncated = true;
     } finally {
@@ -183,8 +187,14 @@ export async function extractBytes(
   return { chunks, truncated };
 }
 export async function resourceText(resourceId: string): Promise<Extracted> {
-  if (!contentPolicy().cloudProcessing) return preparedResourceText(resourceId);
-  if (extracting >= 2) fail(429, "文本提取繁忙，请稍后重试");
+  const policy = contentPolicy();
+  if (!policy.cloudProcessing && !policy.lightArrange)
+    return preparedResourceText(resourceId);
+  const lightOnly = !policy.cloudProcessing;
+  if (extracting >= (lightOnly ? 1 : 2)) fail(429, "文本提取繁忙，请稍后重试");
+  const extractLimits = lightOnly
+    ? { maxInput: 20 * 1024 ** 2, maxPages: 8, maxText: 12000 }
+    : undefined;
   extracting++;
   try {
     const resource = await db.resource.findUniqueOrThrow({
@@ -219,7 +229,7 @@ export async function resourceText(resourceId: string): Promise<Extracted> {
         (Extracted & { version?: number }) | null;
       if (cached?.version === extractionVersion) extracted = cached;
       else {
-        if (asset.fileSize > maxInput) {
+        if (asset.fileSize > (extractLimits?.maxInput ?? maxInput)) {
           result.truncated = true;
           continue;
         }
@@ -228,6 +238,7 @@ export async function resourceText(resourceId: string): Promise<Extracted> {
             await readFile(assetPath(asset.storageKey, "blob")),
             asset.format,
             asset.id,
+            extractLimits,
           );
         } catch {
           extracted = { chunks: [], truncated: true };

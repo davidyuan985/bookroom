@@ -505,13 +505,14 @@ export async function arrange(
   user: Member,
   retry: boolean,
 ) {
-  if (!contentPolicy().cloudProcessing)
+  const policy = contentPolicy();
+  if (!policy.cloudProcessing && !policy.lightArrange)
     fail(
       409,
       "当前为本地维护模式，请使用本地 agent 整理后导入，云端整理已关闭",
     );
   requireKey();
-  return writeTransaction(async (tx) => {
+  const queued = await writeTransaction(async (tx) => {
     await lock(tx, 10);
     const r = await tx.resource.findFirst({
       where: {
@@ -541,9 +542,14 @@ export async function arrange(
     await reserveUsage(tx, user.id, "ARRANGE", 1, job.id);
     return { jobId: job.id, status: job.status };
   });
+  if (!policy.cloudProcessing && policy.lightArrange) {
+    void runWorkerOnce().catch(() => {});
+  }
+  return queued;
 }
 export async function runWorkerOnce() {
-  if (!contentPolicy().cloudProcessing) return false;
+  const policy = contentPolicy();
+  if (!policy.cloudProcessing && !policy.lightArrange) return false;
   if (!aiConfig().configured) return false;
   const job = await writeTransaction(async (tx) => {
     await lock(tx, 11);
@@ -642,9 +648,9 @@ export async function runWorkerOnce() {
       }),
       6500,
     );
-    const candidates = resource.assets.filter(
-      (a) => isImage(a.format) && a.complete,
-    );
+    const candidates = policy.cloudProcessing
+      ? resource.assets.filter((a) => isImage(a.format) && a.complete)
+      : [];
     const imageAssets = candidates.slice(0, 6);
     const copies: ImagePart[] = [];
     for (const asset of imageAssets)
@@ -658,7 +664,7 @@ export async function runWorkerOnce() {
         });
     let pdfSampling:
       { sampled: number; total: number; scope: string } | undefined;
-    if (!copies.length && text.chunks.length === 0) {
+    if (policy.cloudProcessing && !copies.length && text.chunks.length === 0) {
       const pdf = resource.assets.find(
         (a) =>
           a.format === "pdf" &&
