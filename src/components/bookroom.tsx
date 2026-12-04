@@ -298,7 +298,7 @@ export function Bookroom() {
           </div>
         </header>
         <main
-          className={`main-content ${resourceMatch?.[2] ? "reader-main" : ""} page-enter`}
+          className={`main-content ${resourceMatch?.[2] ? "reader-main" : ""}`}
           key={path}
         >
           {content}
