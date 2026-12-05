@@ -12,6 +12,7 @@ import {
   Users,
   MessageCircle,
   ArrowUpRight,
+  Compass,
 } from "lucide-react";
 import { useApi, mutate, refresh } from "@/lib/api";
 import {
@@ -121,12 +122,45 @@ export function Dashboard({ user }: { user: User }) {
         title={`${greeting}，${user.nickname}。`}
         description="读一点，想一点，也和同学分享一点。"
         action={
-          <Link href="/checkins" className="button secondary">
-            <CalendarDays size={17} />
-            记录今天
-          </Link>
+          <div className="page-title-actions">
+            <Link href="/guide" className="button secondary">
+              <Compass size={16} />
+              发布页与指南
+            </Link>
+            <Link href="/checkins" className="button secondary">
+              <CalendarDays size={17} />
+              记录今天
+            </Link>
+          </div>
         }
       />
+      <section className="guide-banner" aria-label="站点发布页与使用指南入口">
+        <div className="guide-banner-main">
+          <span className="guide-banner-badge">
+            <Compass size={14} />
+            站点发布页 · 使用指南
+          </span>
+          <h2>校内课程资料沉淀库：无广告、免限速、AI 伴读溯源</h2>
+          <p>
+            汇集课程课件、历年真题、实验讲义与经典书目，支持在线阅读记忆进度、MP3 听力原件直下，以及每日书房签运与同学求资料互助。
+          </p>
+          <div className="guide-banner-pills">
+            <span>课程结构化归档</span>
+            <span>AI 页码级伴读</span>
+            <span>原文件零限速直下</span>
+            <span>每日签运 · 800+ 赠语</span>
+          </div>
+        </div>
+        <div className="guide-banner-cta">
+          <Link href="/guide" className="button">
+            查看发布页与使用指南
+            <ArrowUpRight size={16} />
+          </Link>
+          <Link href="/materials" className="guide-banner-sublink">
+            直接浏览课程资料
+          </Link>
+        </div>
+      </section>
       <div className="dashboard-columns">
         <div className="dashboard-primary">
           <section className="quote-panel fortune-panel">

@@ -3909,3 +3909,373 @@ td small {
     grid-template-columns: 1fr;
   }
 }
+
+
+.page-title-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.download-only-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 14px;
+  padding: 28px;
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+
+.guide-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+  padding: 22px 26px;
+  margin-bottom: 24px;
+  border: 1px solid #d7e1ce;
+  border-radius: 12px;
+  background: linear-gradient(135deg, #f3f7ee 0%, #ffffff 70%);
+}
+
+.guide-banner-main {
+  flex: 1;
+  min-width: 0;
+}
+
+.guide-banner-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.6px;
+  color: var(--green);
+  background: #e5ede0;
+  padding: 3px 10px;
+  border-radius: 999px;
+  margin-bottom: 10px;
+}
+
+.guide-banner-main h2 {
+  font-family: var(--serif);
+  font-size: 20px;
+  font-weight: 500;
+  color: var(--ink);
+  margin: 0 0 6px;
+}
+
+.guide-banner-main p {
+  font-size: 13.5px;
+  line-height: 1.7;
+  color: var(--muted);
+  margin: 0 0 12px;
+}
+
+.guide-banner-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.guide-banner-pills span {
+  font-size: 12px;
+  color: #465b4a;
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 3px 9px;
+}
+
+.guide-banner-cta {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 10px;
+  flex-shrink: 0;
+}
+
+.guide-banner-sublink {
+  font-size: 12.5px;
+  color: var(--green);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.guide-page {
+  display: flex;
+  flex-direction: column;
+  gap: 28px;
+}
+
+.guide-hero {
+  display: grid;
+  grid-template-columns: minmax(0, 1.7fr) minmax(240px, 1fr);
+  gap: 24px;
+  padding: 32px;
+  border-radius: 14px;
+  border: 1px solid #d5e0cc;
+  background: linear-gradient(145deg, #edf3e6 0%, #fafbf8 62%, #ffffff 100%);
+}
+
+.guide-eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.9px;
+  color: var(--green);
+  background: #e2ebd9;
+  padding: 4px 12px;
+  border-radius: 999px;
+  margin-bottom: 14px;
+}
+
+.guide-hero-copy h1 {
+  font-family: var(--serif);
+  font-size: 30px;
+  line-height: 1.42;
+  font-weight: 500;
+  color: var(--ink);
+  margin: 0 0 12px;
+}
+
+.guide-lead {
+  font-size: 14.5px;
+  line-height: 1.85;
+  color: #526155;
+  margin: 0 0 20px;
+}
+
+.guide-hero-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.guide-metrics {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  align-content: center;
+}
+
+.guide-metric {
+  background: rgba(255, 255, 255, 0.88);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.guide-metric strong {
+  font-family: var(--serif);
+  font-size: 26px;
+  font-weight: 600;
+  color: var(--green-dark);
+}
+
+.guide-metric span {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.guide-section .section-title {
+  margin-top: 0;
+}
+
+.guide-pillars {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.guide-pillar-card {
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 22px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.guide-pillar-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.guide-icon-box {
+  width: 36px;
+  height: 36px;
+  border-radius: 9px;
+  background: var(--sage);
+  color: var(--green);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.guide-pillar-tag {
+  font-size: 10px;
+  letter-spacing: 1px;
+  color: #8a9881;
+  font-weight: 600;
+}
+
+.guide-pillar-card h3 {
+  font-family: var(--serif);
+  font-size: 18px;
+  font-weight: 500;
+  color: var(--ink);
+  margin: 2px 0 0;
+}
+
+.guide-pillar-card p {
+  font-size: 13.5px;
+  line-height: 1.8;
+  color: var(--muted);
+  margin: 0;
+}
+
+.guide-steps {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.guide-step-card {
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 22px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.guide-step-num {
+  font-family: var(--serif);
+  font-size: 24px;
+  font-weight: 600;
+  color: #8fa382;
+}
+
+.guide-step-card h3 {
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--ink);
+  margin: 0;
+}
+
+.guide-step-card p {
+  font-size: 13.5px;
+  line-height: 1.75;
+  color: var(--muted);
+  margin: 0;
+  flex: 1;
+}
+
+.guide-step-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--green);
+  margin-top: 4px;
+}
+
+.guide-tips-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+  margin-bottom: 18px;
+}
+
+.guide-tip-card {
+  background: #fafbf7;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 18px 20px;
+}
+
+.guide-tip-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--green-dark);
+  margin-bottom: 8px;
+  font-size: 14.5px;
+}
+
+.guide-tip-card p {
+  font-size: 13px;
+  line-height: 1.75;
+  color: var(--muted);
+  margin: 0;
+}
+
+.guide-footer-cta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+  padding: 20px 24px;
+  border-radius: 12px;
+  border: 1px solid #d5e0cc;
+  background: var(--sage);
+}
+
+.guide-footer-cta > div:first-child {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.guide-footer-cta strong {
+  font-size: 16px;
+  color: var(--ink);
+}
+
+.guide-footer-cta span {
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.guide-footer-btns {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+@media (max-width: 900px) {
+  .guide-banner {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+  .guide-banner-cta {
+    align-items: flex-start;
+  }
+  .guide-hero {
+    grid-template-columns: 1fr;
+    padding: 22px;
+  }
+  .guide-pillars,
+  .guide-steps,
+  .guide-tips-grid {
+    grid-template-columns: 1fr;
+  }
+  .guide-footer-cta {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+}

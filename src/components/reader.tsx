@@ -170,7 +170,17 @@ export function ReaderPage({ id }: { id: string }) {
             onProgress={save}
           />
         ) : (
-          <p>此格式请下载后阅读。</p>
+          <div className="download-only-card">
+            <p className="muted">
+              {r.format === "mp3"
+                ? "为节省服务器带宽与流量，听力音频仅提供原文件下载，不提供在线播放。"
+                : "此格式暂不支持在线预览，请下载原文件后使用本地应用打开。"}
+            </p>
+            <a className="button" href={`/api/files/${id}?download=1`}>
+              <Download size={16} />
+              下载原文件（{r.format.toUpperCase()}）
+            </a>
+          </div>
         )}
       </div>
     </ResourceAssistant>

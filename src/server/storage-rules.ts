@@ -17,6 +17,7 @@ const formats = [
   "docx",
   "pptx",
   "xlsx",
+  "mp3",
   "jpg",
   "png",
   "webp",

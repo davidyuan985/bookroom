@@ -274,6 +274,7 @@ export async function library(
             "docx",
             "pptx",
             "xlsx",
+            "mp3",
             "jpg",
             "png",
             "webp",

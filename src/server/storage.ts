@@ -202,6 +202,7 @@ const types: Record<FileFormat, string> = {
   docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
   xlsx: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
   pptx: "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+  mp3: "audio/mpeg",
 };
 export async function serveFile(req: Request, resourceId: string) {
   const r = await db.resource.findFirst({
@@ -232,7 +233,7 @@ export async function serveStored(
       : byteRange(rangeHeader, r.fileSize);
   const download =
     new URL(req.url).searchParams.get("download") === "1" ||
-    ["docx", "xlsx", "pptx"].includes(r.format);
+    ["docx", "xlsx", "pptx", "mp3"].includes(r.format);
   const fileName = encodeURIComponent(
     r.title.toWellFormed().replace(/[\\/:*?"<>|\x00-\x1F]/g, "_"),
   ).replace(/['()*]/g, (c) => "%" + c.charCodeAt(0).toString(16));

@@ -15,6 +15,7 @@ import {
   Shield,
   Leaf,
   Search,
+  Compass,
 } from "lucide-react";
 import { clearApiCache, mutate, refresh, useApi } from "@/lib/api";
 import { User, Notice } from "@/lib/models";
@@ -29,6 +30,7 @@ import {
   PublishPage,
   CheckinsPage,
   ProfilePage,
+  GuidePage,
 } from "./pages";
 import { AdminPage } from "./admin";
 import { ReaderPage } from "./reader";
@@ -43,6 +45,7 @@ const navigation = [
   { href: "/courses", label: "科目与复习", icon: BookOpen },
   { href: "/topics", label: "交流广场", icon: MessagesSquare },
   { href: "/checkins", label: "成长记录", icon: CalendarDays },
+  { href: "/guide", label: "发布与指南", icon: Compass },
 ];
 export function Bookroom() {
   const me = useApi<{ user: User }>("/me"),
@@ -107,6 +110,7 @@ export function Bookroom() {
   else if (path === "/publish") content = <PublishPage />;
   else if (path === "/checkins") content = <CheckinsPage user={user} />;
   else if (path === "/me") content = <ProfilePage user={user} />;
+  else if (path === "/guide") content = <GuidePage />;
   else if (path === "/admin")
     content =
       user.role === "ADMIN" ? (
