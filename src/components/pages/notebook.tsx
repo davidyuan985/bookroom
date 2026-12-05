@@ -10,6 +10,7 @@ import {
   ExternalLink,
   FolderOpen,
   LoaderCircle,
+  MessageSquareText,
   RotateCcw,
   Send,
   Sparkles,
@@ -32,6 +33,20 @@ import {
 import { FileTypeBadge } from "../file-badge";
 import { DocumentPreview } from "../reader";
 import { Empty, ErrorBox, Loading, PageTitle } from "../ui";
+
+const PREVIEWABLE_FORMATS = new Set([
+  "pdf",
+  "epub",
+  "txt",
+  "docx",
+  "jpg",
+  "png",
+  "webp",
+]);
+
+function isPreviewable(format: string) {
+  return PREVIEWABLE_FORMATS.has(format.toLowerCase());
+}
 
 export function NotebookPage() {
   const params = useSearchParams();
@@ -56,12 +71,16 @@ export function NotebookPage() {
   const [error, setError] = useState("");
   const [remaining, setRemaining] = useState<number | null>(null);
   const [pickerOpen, setPickerOpen] = useState(false);
+  const [chatOpen, setChatOpen] = useState(false);
   const [sourceFilter, setSourceFilter] = useState("");
+  const [dockHidden, setDockHidden] = useState(false);
+  const [inputFocused, setInputFocused] = useState(false);
 
   const attemptRef = useRef<{ question: string; key: string } | null>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
-  const composerRef = useRef<HTMLDivElement>(null);
+  const dockRef = useRef<HTMLDivElement>(null);
   const hydratedCourseRef = useRef<string>("");
+  const lastScrollYRef = useRef<number>(0);
 
   const courses = coursesApi.data?.items ?? [];
 
@@ -77,34 +96,43 @@ export function NotebookPage() {
   );
   const sources = sourcesApi.data?.items ?? [];
 
+  const previewableSources = useMemo(
+    () => sources.filter((s) => isPreviewable(s.format)),
+    [sources],
+  );
+
+  const usableSources = useMemo(
+    () => sources.filter((s) => s.hasText || isPreviewable(s.format)),
+    [sources],
+  );
+
   useEffect(() => {
     if (!courseId || !sourcesApi.data) return;
     if (hydratedCourseRef.current === courseId) return;
     hydratedCourseRef.current = courseId;
 
     const items = sourcesApi.data.items;
+    const previewItems = items.filter((s) => isPreviewable(s.format));
     const textItems = items.filter((s) => s.hasText);
     const preTarget = items.find((s) => s.id === initialResourceId);
-    if (preTarget) {
+
+    if (preTarget && isPreviewable(preTarget.format)) {
       setActiveResourceId(preTarget.id);
-      setSelectedIds(
-        preTarget.hasText
-          ? [preTarget.id]
-          : textItems.slice(0, 2).map((s) => s.id),
-      );
+    } else {
+      setActiveResourceId(previewItems[0]?.id ?? "");
+    }
+
+    if (preTarget?.hasText) {
+      setSelectedIds([preTarget.id]);
     } else {
       setSelectedIds(textItems.slice(0, 3).map((s) => s.id));
-      setActiveResourceId(items[0]?.id ?? "");
     }
   }, [courseId, sourcesApi.data, initialResourceId]);
 
   useEffect(() => {
     if (!pickerOpen) return;
     const onDown = (e: MouseEvent) => {
-      if (
-        composerRef.current &&
-        !composerRef.current.contains(e.target as Node)
-      ) {
+      if (dockRef.current && !dockRef.current.contains(e.target as Node)) {
         setPickerOpen(false);
       }
     };
@@ -112,16 +140,67 @@ export function NotebookPage() {
     return () => document.removeEventListener("mousedown", onDown);
   }, [pickerOpen]);
 
+  // Show dock when scrolling down (往下滑) and hide when scrolling up (上滑)
+  useEffect(() => {
+    lastScrollYRef.current = window.scrollY;
+    const keepVisible = () =>
+      chatOpen || pickerOpen || inputFocused || busy;
+
+    const onScroll = () => {
+      const currentY = window.scrollY;
+      const delta = currentY - lastScrollYRef.current;
+      if (currentY <= 32 || keepVisible()) {
+        setDockHidden(false);
+        lastScrollYRef.current = currentY;
+        return;
+      }
+      if (delta > 10) {
+        setDockHidden(false);
+        lastScrollYRef.current = currentY;
+      } else if (delta < -10) {
+        setDockHidden(true);
+        lastScrollYRef.current = currentY;
+      }
+    };
+
+    const onWheel = (e: WheelEvent) => {
+      if (keepVisible()) {
+        setDockHidden(false);
+        return;
+      }
+      if (e.deltaY > 12) {
+        setDockHidden(false);
+      } else if (e.deltaY < -12 && window.scrollY > 32) {
+        setDockHidden(true);
+      }
+    };
+
+    window.addEventListener("scroll", onScroll, { passive: true });
+    window.addEventListener("wheel", onWheel, { passive: true });
+    return () => {
+      window.removeEventListener("scroll", onScroll);
+      window.removeEventListener("wheel", onWheel);
+    };
+  }, [chatOpen, pickerOpen, inputFocused, busy]);
+
   const activeResourceApi = useApi<Resource>(
-    activeResourceId ? `/resources/${activeResourceId}` : null,
+    activeResourceId &&
+      previewableSources.some((s) => s.id === activeResourceId)
+      ? `/resources/${activeResourceId}`
+      : null,
   );
   const activeProgressApi = useApi<{ progress: Progress | null }>(
-    activeResourceId ? `/resources/${activeResourceId}/progress` : null,
+    activeResourceId &&
+      previewableSources.some((s) => s.id === activeResourceId)
+      ? `/resources/${activeResourceId}/progress`
+      : null,
   );
 
   useEffect(() => {
-    scrollRef.current?.scrollTo(0, scrollRef.current.scrollHeight);
-  }, [turns.length, busy]);
+    if (chatOpen) {
+      scrollRef.current?.scrollTo(0, scrollRef.current.scrollHeight);
+    }
+  }, [turns.length, busy, chatOpen]);
 
   useEffect(() => {
     if (!busy) {
@@ -141,6 +220,8 @@ export function NotebookPage() {
     setTurns([]);
     setError("");
     setPickerOpen(false);
+    setChatOpen(false);
+    setDockHidden(false);
     setSourceFilter("");
     attemptRef.current = null;
   }
@@ -166,7 +247,11 @@ export function NotebookPage() {
 
   function handleLocateCitation(locator: string, resourceId?: string) {
     const targetId = resourceId || activeResourceId;
-    if (targetId && targetId !== activeResourceId) {
+    if (
+      targetId &&
+      targetId !== activeResourceId &&
+      previewableSources.some((s) => s.id === targetId)
+    ) {
       setActiveResourceId(targetId);
     }
     const pageNum = Number(/\d+/.exec(locator)?.[0]);
@@ -176,6 +261,7 @@ export function NotebookPage() {
     window.dispatchEvent(
       new CustomEvent("bookroom:locate", { detail: { locator } }),
     );
+    window.scrollTo({ top: 0, behavior: "smooth" });
   }
 
   async function askQuestion(override?: string) {
@@ -188,6 +274,8 @@ export function NotebookPage() {
     attemptRef.current = { question: q, key: reuse };
     if (!override) setQuestion("");
     setPickerOpen(false);
+    setChatOpen(true);
+    setDockHidden(false);
     setBusy(true);
     setError("");
     try {
@@ -240,15 +328,15 @@ export function NotebookPage() {
     return ordered;
   }, [courses]);
 
-  const filteredSources = useMemo(() => {
+  const filteredUsableSources = useMemo(() => {
     const q = sourceFilter.trim().toLowerCase();
-    if (!q) return sources;
-    return sources.filter(
+    if (!q) return usableSources;
+    return usableSources.filter(
       (s) =>
         s.title.toLowerCase().includes(q) ||
         s.format.toLowerCase().includes(q),
     );
-  }, [sources, sourceFilter]);
+  }, [usableSources, sourceFilter]);
 
   const selectedSources = useMemo(
     () =>
@@ -258,14 +346,17 @@ export function NotebookPage() {
     [selectedIds, sources],
   );
 
-  const readySourcesCount = sources.filter((s) => s.hasText).length;
+  const readySourcesCount = usableSources.filter((s) => s.hasText).length;
+  const activeIsPreviewable =
+    Boolean(activeResourceId) &&
+    previewableSources.some((s) => s.id === activeResourceId);
 
   return (
     <div className="notebook-page">
       <PageTitle
         eyebrow="SUBJECT NOTEBOOK WORKSPACE"
         title="同科伴读 Notebook"
-        description="左侧沉浸阅读文档原文，右侧在输入框旁按需折叠选取同科资料并随时提问。"
+        description="上方阅读可在线预览的文档（已自动过滤 MP3 等非可视文件），底部悬浮框可随时向 DeepSeek 提问。"
         action={
           <div className="notebook-course-picker">
             <label htmlFor="notebook-course-select">当前科目：</label>
@@ -284,291 +375,317 @@ export function NotebookPage() {
         }
       />
 
-      <div className="notebook-workspace">
-        {/* Left: Focused Document Preview */}
-        <section className="notebook-preview-panel" aria-label="在线文档同屏预览">
-          <div className="notebook-panel-head notebook-preview-head">
-            <div className="notebook-preview-switcher">
-              <BookOpen size={16} />
-              <select
-                aria-label="切换左侧预览资料"
-                value={activeResourceId}
-                onChange={(e) => setActiveResourceId(e.target.value)}
-                disabled={!sources.length}
-              >
-                {sources.length ? (
-                  sources.map((s) => (
-                    <option key={s.id} value={s.id}>
-                      {s.title} ({s.format.toUpperCase()})
-                    </option>
-                  ))
-                ) : (
-                  <option value="">该科目暂无已发布资料</option>
-                )}
-              </select>
-            </div>
-            {activeResourceId && (
-              <div className="notebook-preview-links">
-                <a
-                  className="text-button"
-                  href={`/api/files/${activeResourceId}?download=1`}
-                >
-                  <Download size={14} />
-                  下载
-                </a>
-                <Link
-                  className="text-button"
-                  href={`/resources/${activeResourceId}/read`}
-                >
-                  <ExternalLink size={14} />
-                  全屏阅读
-                </Link>
-              </div>
-            )}
+      {/* Full-width top reader (visual formats only) */}
+      <section className="notebook-preview-panel" aria-label="在线文档预览">
+        <div className="notebook-panel-head notebook-preview-head">
+          <div className="notebook-preview-switcher">
+            <BookOpen size={16} />
+            <select
+              aria-label="切换上方阅读资料"
+              value={activeIsPreviewable ? activeResourceId : ""}
+              onChange={(e) => setActiveResourceId(e.target.value)}
+              disabled={!previewableSources.length}
+            >
+              {previewableSources.length ? (
+                previewableSources.map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {s.title} ({s.format.toUpperCase()})
+                  </option>
+                ))
+              ) : (
+                <option value="">该科目暂无可在线阅读的可视资料</option>
+              )}
+            </select>
           </div>
-          <div className="notebook-preview-body">
-            {sourcesApi.loading && !sourcesApi.data ? (
-              <Loading />
-            ) : !activeResourceId ? (
-              <Empty title="该科目暂无可预览资料">
-                <Link href="/uploads">去上传本科目资料</Link>
-              </Empty>
-            ) : activeResourceApi.loading && !activeResourceApi.data ? (
-              <Loading />
-            ) : activeResourceApi.data ? (
-              <DocumentPreview
-                resource={activeResourceApi.data}
-                initial={activeProgressApi.data?.progress ?? null}
-                onProgress={handleProgress}
-                font={16}
-                jumpTrigger={jumpTrigger}
-              />
-            ) : (
-              <ErrorBox message={activeResourceApi.error} />
-            )}
-          </div>
-        </section>
-
-        {/* Right: AI Chat + Collapsible Source Picker near Composer */}
-        <section className="notebook-chat-panel" aria-label="Notebook 联合问答对话">
-          <div className="notebook-panel-head">
-            <div>
-              <strong>
-                <Sparkles size={15} /> Notebook 伴读助教
-              </strong>
-              <small className="muted">
-                {aiStatus.data && !aiStatus.data.configured
-                  ? "当前未配置模型密钥"
-                  : remaining !== null
-                    ? `DeepSeek V4.1f 1017 · 今日余 ${remaining}/50 次`
-                    : "DeepSeek V4.1f 1017 满血模型 · 每日全局 50 次"}
-              </small>
-            </div>
-            {turns.length > 0 && (
-              <button
-                type="button"
+          {activeIsPreviewable && (
+            <div className="notebook-preview-links">
+              <a
                 className="text-button"
-                onClick={() => {
-                  setTurns([]);
-                  setError("");
-                }}
+                href={`/api/files/${activeResourceId}?download=1`}
               >
-                <RotateCcw size={14} />
-                清空
-              </button>
-            )}
-          </div>
+                <Download size={14} />
+                下载
+              </a>
+              <Link
+                className="text-button"
+                href={`/resources/${activeResourceId}/read`}
+              >
+                <ExternalLink size={14} />
+                全屏阅读
+              </Link>
+            </div>
+          )}
+        </div>
+        <div className="notebook-preview-body">
+          {sourcesApi.loading && !sourcesApi.data ? (
+            <Loading />
+          ) : !activeIsPreviewable ? (
+            <Empty title="该科目暂无可在线预览的文档">
+              <span>
+                上方阅读区仅展示 PDF / DOCX / EPUB / TXT / 图片等可视文件；
+                {readySourcesCount > 0
+                  ? "可直接在下方悬浮问 AI 栏勾选本科目文本资料提问。"
+                  : "可前往资料库下载原文件。"}
+              </span>
+            </Empty>
+          ) : activeResourceApi.loading && !activeResourceApi.data ? (
+            <Loading />
+          ) : activeResourceApi.data ? (
+            <DocumentPreview
+              resource={activeResourceApi.data}
+              initial={activeProgressApi.data?.progress ?? null}
+              onProgress={handleProgress}
+              font={16}
+              jumpTrigger={jumpTrigger}
+            />
+          ) : (
+            <ErrorBox message={activeResourceApi.error} />
+          )}
+        </div>
+      </section>
 
-          <div className="notebook-chat-log" ref={scrollRef}>
-            {!turns.length && (
-              <div className="notebook-chat-intro">
-                <p>
-                  当前已挂载 <strong>{selectedIds.length}</strong>{" "}
-                  份本科目资料（点击下方「来源」按钮可随时折叠增删）。试试这样问：
-                </p>
-                <div className="notebook-starter-chips">
-                  {[
-                    "梳理这几份资料的核心知识点框架",
-                    "总结当前章节的高频考点与易错点",
-                    "结合题库与讲义解释关键公式推导",
-                  ].map((prompt) => (
-                    <button
-                      key={prompt}
-                      type="button"
-                      className="assistant-followup-btn"
-                      disabled={busy || !selectedIds.length}
-                      onClick={() => void askQuestion(prompt)}
-                    >
-                      {prompt}
-                    </button>
-                  ))}
-                </div>
+      {/* Bottom viewport-fixed AI ask dock (hides on scroll up, reveals on scroll down) */}
+      <div
+        ref={dockRef}
+        className={`notebook-floating-dock ${dockHidden ? "hidden" : ""}`}
+        aria-label="Notebook 底部随屏伴读问 AI 悬浮栏"
+      >
+        {chatOpen && (
+          <div className="notebook-chat-drawer">
+            <div className="notebook-panel-head">
+              <div>
+                <strong>
+                  <Sparkles size={15} /> Notebook 伴读助教
+                </strong>
+                <small className="muted">
+                  {aiStatus.data && !aiStatus.data.configured
+                    ? "当前未配置模型密钥"
+                    : remaining !== null
+                      ? `DeepSeek V4.1f 1017 · 今日余 ${remaining}/50 次`
+                      : "DeepSeek V4.1f 1017 满血模型 · 每日全局 50 次"}
+                </small>
               </div>
-            )}
+              <div className="notebook-popover-actions">
+                {turns.length > 0 && (
+                  <button
+                    type="button"
+                    className="text-button"
+                    onClick={() => {
+                      setTurns([]);
+                      setError("");
+                    }}
+                  >
+                    <RotateCcw size={14} />
+                    清空
+                  </button>
+                )}
+                <button
+                  type="button"
+                  className="button secondary small"
+                  onClick={() => setChatOpen(false)}
+                >
+                  收起对话
+                </button>
+              </div>
+            </div>
 
-            {turns.map((turn, idx) => {
-              if (turn.role === "user") {
+            <div className="notebook-chat-log" ref={scrollRef}>
+              {!turns.length && (
+                <div className="notebook-chat-intro">
+                  <p>
+                    当前已挂载 <strong>{selectedIds.length}</strong>{" "}
+                    份本科目资料，点击下方例句或输入问题即可开始：
+                  </p>
+                  <div className="notebook-starter-chips">
+                    {[
+                      "梳理这几份资料的核心知识点框架",
+                      "总结当前章节的高频考点与易错点",
+                      "结合题库与讲义解释关键公式推导",
+                    ].map((prompt) => (
+                      <button
+                        key={prompt}
+                        type="button"
+                        className="assistant-followup-btn"
+                        disabled={busy || !selectedIds.length}
+                        onClick={() => void askQuestion(prompt)}
+                      >
+                        {prompt}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {turns.map((turn, idx) => {
+                if (turn.role === "user") {
+                  return (
+                    <div key={idx} className="assistant-turn user">
+                      <span className="assistant-role">我的提问</span>
+                      <div className="assistant-text">{turn.content}</div>
+                    </div>
+                  );
+                }
+                const parsed = splitFollowups(turn.content);
                 return (
-                  <div key={idx} className="assistant-turn user">
-                    <span className="assistant-role">我的提问</span>
-                    <div className="assistant-text">{turn.content}</div>
+                  <div key={idx} className="assistant-turn assistant">
+                    <span className="assistant-role">Notebook 解答</span>
+                    <div className="assistant-text">
+                      <AssistantMarkdown
+                        content={parsed.body}
+                        sources={turn.sources}
+                        onLocate={handleLocateCitation}
+                      />
+                    </div>
+                    {parsed.followups.length > 0 && (
+                      <div className="assistant-followups">
+                        {parsed.followups.map((item) => (
+                          <button
+                            key={item}
+                            type="button"
+                            className="assistant-followup-btn"
+                            disabled={busy}
+                            onClick={() => void askQuestion(item)}
+                          >
+                            {item}
+                          </button>
+                        ))}
+                      </div>
+                    )}
                   </div>
                 );
-              }
-              const parsed = splitFollowups(turn.content);
-              return (
-                <div key={idx} className="assistant-turn assistant">
-                  <span className="assistant-role">Notebook 解答</span>
-                  <div className="assistant-text">
-                    <AssistantMarkdown
-                      content={parsed.body}
-                      sources={turn.sources}
-                      onLocate={handleLocateCitation}
-                    />
-                  </div>
-                  {parsed.followups.length > 0 && (
-                    <div className="assistant-followups">
-                      {parsed.followups.map((item) => (
-                        <button
-                          key={item}
-                          type="button"
-                          className="assistant-followup-btn"
-                          disabled={busy}
-                          onClick={() => void askQuestion(item)}
-                        >
-                          {item}
-                        </button>
-                      ))}
-                    </div>
-                  )}
-                </div>
-              );
-            })}
+              })}
 
-            {busy && (
-              <div className="assistant-turn assistant pending">
-                <span className="assistant-role">
-                  <LoaderCircle size={14} className="spin" /> 正在综合检索并整理回答…
-                  {elapsedSec > 0 ? `（${elapsedSec}s）` : ""}
-                </span>
-              </div>
-            )}
+              {busy && (
+                <div className="assistant-turn assistant pending">
+                  <span className="assistant-role">
+                    <LoaderCircle size={14} className="spin" /> 正在综合检索并整理回答…
+                    {elapsedSec > 0 ? `（${elapsedSec}s）` : ""}
+                  </span>
+                </div>
+              )}
+            </div>
           </div>
+        )}
 
-          <ErrorBox message={error} />
-
-          {/* Composer with collapsible source popover anchored above input */}
-          <div className="notebook-composer-wrap" ref={composerRef}>
-            {pickerOpen && (
-              <div
-                className="notebook-source-popover"
-                role="dialog"
-                aria-label="选择本科目参考来源"
-              >
-                <div className="notebook-popover-head">
-                  <div>
-                    <strong>参考来源（仅当前科目）</strong>
-                    <small className="muted">
-                      已选 {selectedIds.length}/10 份 · 共 {readySourcesCount} 份含文本可问答
-                    </small>
-                  </div>
-                  <div className="notebook-popover-actions">
-                    {readySourcesCount > 0 && (
-                      <button
-                        type="button"
-                        className="text-button"
-                        onClick={() => {
-                          const ready = sources.filter((s) => s.hasText).slice(0, 10);
-                          if (selectedIds.length === ready.length) setSelectedIds([]);
-                          else setSelectedIds(ready.map((s) => s.id));
-                        }}
-                      >
-                        {selectedIds.length ? "清空" : "全选"}
-                      </button>
-                    )}
-                    <button
-                      type="button"
-                      className="button secondary small"
-                      onClick={() => setPickerOpen(false)}
-                    >
-                      完成
-                    </button>
-                  </div>
-                </div>
-
-                {sources.length > 4 && (
-                  <input
-                    type="search"
-                    className="notebook-popover-search"
-                    value={sourceFilter}
-                    onChange={(e) => setSourceFilter(e.target.value)}
-                    placeholder="按标题或格式筛选本科目资料…"
-                  />
-                )}
-
-                <ul className="notebook-popover-list">
-                  {filteredSources.length ? (
-                    filteredSources.map((s) => {
-                      const checked = selectedIds.includes(s.id);
-                      const viewing = activeResourceId === s.id;
-                      return (
-                        <li
-                          key={s.id}
-                          className={`notebook-popover-row ${viewing ? "viewing" : ""} ${!s.hasText ? "no-text" : ""}`}
-                        >
-                          <label className="notebook-popover-label">
-                            <input
-                              type="checkbox"
-                              checked={checked}
-                              disabled={!s.hasText}
-                              onChange={() => toggleSource(s)}
-                            />
-                            <FileTypeBadge format={s.format} compact />
-                            <span className="notebook-popover-meta">
-                              <strong>{s.title}</strong>
-                              <small className="muted">
-                                {sizeText(s.totalSize)} · {s.textHint}
-                              </small>
-                            </span>
-                          </label>
-                          <button
-                            type="button"
-                            className="text-button"
-                            onClick={() => {
-                              setActiveResourceId(s.id);
-                              setPickerOpen(false);
-                            }}
-                          >
-                            {viewing ? "预览中" : "预览"}
-                          </button>
-                        </li>
-                      );
-                    })
-                  ) : (
-                    <li className="notebook-popover-empty muted">
-                      {sources.length ? "没有匹配的资料。" : "该科目暂无已发布资料。"}
-                    </li>
-                  )}
-                </ul>
+        {pickerOpen && (
+          <div
+            className="notebook-source-popover"
+            role="dialog"
+            aria-label="选择本科目参考来源"
+          >
+            <div className="notebook-popover-head">
+              <div>
+                <strong>参考来源（仅当前科目）</strong>
+                <small className="muted">
+                  已选 {selectedIds.length}/10 份 · 共 {readySourcesCount} 份含文本可问答
+                </small>
               </div>
+              <div className="notebook-popover-actions">
+                {readySourcesCount > 0 && (
+                  <button
+                    type="button"
+                    className="text-button"
+                    onClick={() => {
+                      const ready = usableSources
+                        .filter((s) => s.hasText)
+                        .slice(0, 10);
+                      if (selectedIds.length === ready.length) setSelectedIds([]);
+                      else setSelectedIds(ready.map((s) => s.id));
+                    }}
+                  >
+                    {selectedIds.length ? "清空" : "全选"}
+                  </button>
+                )}
+                <button
+                  type="button"
+                  className="button secondary small"
+                  onClick={() => setPickerOpen(false)}
+                >
+                  完成
+                </button>
+              </div>
+            </div>
+
+            {usableSources.length > 4 && (
+              <input
+                type="search"
+                className="notebook-popover-search"
+                value={sourceFilter}
+                onChange={(e) => setSourceFilter(e.target.value)}
+                placeholder="按标题或格式筛选本科目资料…"
+              />
             )}
 
-            <div className="notebook-composer-sources">
-              <button
-                type="button"
-                className={`notebook-source-trigger ${pickerOpen ? "open" : ""}`}
-                aria-expanded={pickerOpen}
-                onClick={() => setPickerOpen((v) => !v)}
-              >
-                <FolderOpen size={14} />
-                <span>
-                  来源 {selectedIds.length}/{readySourcesCount || sources.length}
-                </span>
-                {pickerOpen ? <ChevronDown size={14} /> : <ChevronUp size={14} />}
-              </button>
-              <div className="notebook-selected-chips">
-                {selectedSources.slice(0, 2).map((s) => (
-                  <span key={s.id} className="notebook-source-chip" title={s.title}>
+            <ul className="notebook-popover-list">
+              {filteredUsableSources.length ? (
+                filteredUsableSources.map((s) => {
+                  const checked = selectedIds.includes(s.id);
+                  const previewable = isPreviewable(s.format);
+                  const viewing = previewable && activeResourceId === s.id;
+                  return (
+                    <li
+                      key={s.id}
+                      className={`notebook-popover-row ${viewing ? "viewing" : ""} ${!s.hasText ? "no-text" : ""}`}
+                    >
+                      <label className="notebook-popover-label">
+                        <input
+                          type="checkbox"
+                          checked={checked}
+                          disabled={!s.hasText}
+                          onChange={() => toggleSource(s)}
+                        />
+                        <FileTypeBadge format={s.format} compact />
+                        <span className="notebook-popover-meta">
+                          <strong>{s.title}</strong>
+                          <small className="muted">
+                            {sizeText(s.totalSize)} · {s.textHint}
+                          </small>
+                        </span>
+                      </label>
+                      {previewable && (
+                        <button
+                          type="button"
+                          className="text-button"
+                          onClick={() => {
+                            setActiveResourceId(s.id);
+                            setPickerOpen(false);
+                          }}
+                        >
+                          {viewing ? "预览中" : "预览"}
+                        </button>
+                      )}
+                    </li>
+                  );
+                })
+              ) : (
+                <li className="notebook-popover-empty muted">
+                  {usableSources.length
+                    ? "没有匹配的资料。"
+                    : "该科目暂无可用资料。"}
+                </li>
+              )}
+            </ul>
+          </div>
+        )}
+
+        <div className="notebook-dock-bar">
+          <div className="notebook-composer-sources">
+            <button
+              type="button"
+              className={`notebook-source-trigger ${pickerOpen ? "open" : ""}`}
+              aria-expanded={pickerOpen}
+              onClick={() => setPickerOpen((v) => !v)}
+            >
+              <FolderOpen size={14} />
+              <span>
+                来源 {selectedIds.length}/{readySourcesCount || usableSources.length}
+              </span>
+              {pickerOpen ? <ChevronDown size={14} /> : <ChevronUp size={14} />}
+            </button>
+            <div className="notebook-selected-chips">
+              {selectedSources.slice(0, 2).map((s) => (
+                <span key={s.id} className="notebook-source-chip" title={s.title}>
+                  {isPreviewable(s.format) ? (
                     <button
                       type="button"
                       className="notebook-chip-preview"
@@ -576,65 +693,100 @@ export function NotebookPage() {
                     >
                       {s.title}
                     </button>
-                    <button
-                      type="button"
-                      className="notebook-chip-remove"
-                      aria-label={`移除 ${s.title}`}
-                      onClick={() => toggleSource(s)}
-                    >
-                      <X size={11} />
-                    </button>
-                  </span>
-                ))}
-                {selectedSources.length > 2 && (
+                  ) : (
+                    <span className="notebook-chip-preview">{s.title}</span>
+                  )}
                   <button
                     type="button"
-                    className="notebook-chip-more"
-                    onClick={() => setPickerOpen(true)}
+                    className="notebook-chip-remove"
+                    aria-label={`移除 ${s.title}`}
+                    onClick={() => toggleSource(s)}
                   >
-                    +{selectedSources.length - 2} 份
+                    <X size={11} />
                   </button>
-                )}
-              </div>
+                </span>
+              ))}
+              {selectedSources.length > 2 && (
+                <button
+                  type="button"
+                  className="notebook-chip-more"
+                  onClick={() => setPickerOpen(true)}
+                >
+                  +{selectedSources.length - 2} 份
+                </button>
+              )}
             </div>
-
-            <form
-              className="notebook-chat-form"
-              onSubmit={(e) => {
-                e.preventDefault();
-                void askQuestion();
-              }}
+            <button
+              type="button"
+              className={`notebook-chat-toggle ${chatOpen ? "open" : ""}`}
+              onClick={() => setChatOpen((v) => !v)}
             >
-              <textarea
-                rows={2}
-                value={question}
-                maxLength={800}
-                disabled={busy}
-                placeholder={
-                  selectedIds.length
-                    ? "围绕已选同科资料提问（Ctrl+Enter 发送）…"
-                    : "请先点上方「来源」勾选至少 1 份含文本资料…"
-                }
-                onChange={(e) => setQuestion(e.target.value)}
-                onKeyDown={(e) => {
-                  if ((e.ctrlKey || e.metaKey) && e.key === "Enter") {
-                    e.preventDefault();
-                    void askQuestion();
-                  }
-                }}
-              />
-              <button
-                type="submit"
-                className="button"
-                disabled={busy || !question.trim() || !selectedIds.length}
-              >
-                <Send size={15} />
-                发送
-              </button>
-            </form>
+              <MessageSquareText size={14} />
+              <span>
+                {chatOpen
+                  ? "收起对话"
+                  : turns.length
+                    ? `查看回答 (${Math.ceil(turns.length / 2)})`
+                    : "展开对话"}
+              </span>
+              {remaining !== null && <small>余 {remaining}/50</small>}
+            </button>
           </div>
-        </section>
+
+          <ErrorBox message={error} />
+
+          <form
+            className="notebook-chat-form"
+            onSubmit={(e) => {
+              e.preventDefault();
+              void askQuestion();
+            }}
+          >
+            <textarea
+              rows={1}
+              value={question}
+              maxLength={800}
+              disabled={busy}
+              placeholder={
+                selectedIds.length
+                  ? "围绕已选同科资料问 DeepSeek（Ctrl+Enter 发送）…"
+                  : "请先点左侧「来源」勾选至少 1 份含文本资料…"
+              }
+              onFocus={() => {
+                setInputFocused(true);
+                setDockHidden(false);
+              }}
+              onBlur={() => setInputFocused(false)}
+              onChange={(e) => setQuestion(e.target.value)}
+              onKeyDown={(e) => {
+                if ((e.ctrlKey || e.metaKey) && e.key === "Enter") {
+                  e.preventDefault();
+                  void askQuestion();
+                }
+              }}
+            />
+            <button
+              type="submit"
+              className="button"
+              disabled={busy || !question.trim() || !selectedIds.length}
+            >
+              {busy ? <LoaderCircle size={15} className="spin" /> : <Send size={15} />}
+              发送
+            </button>
+          </form>
+        </div>
       </div>
+
+      {dockHidden && (
+        <button
+          type="button"
+          className="notebook-dock-reopen"
+          onClick={() => setDockHidden(false)}
+        >
+          <Sparkles size={15} />
+          <span>问 AI{turns.length ? ` (${Math.ceil(turns.length / 2)})` : ""}</span>
+        </button>
+      )}
     </div>
   );
 }
