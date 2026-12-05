@@ -31,6 +31,8 @@ import {
   Empty,
   ErrorBox,
 } from "./ui";
+import { CourseIcon } from "./file-badge";
+import { BatchDownloadBar, useBatchSelection } from "./batch-bar";
 export function CourseHubPage({ id, user }: { id: string; user: User }) {
   const [packPagination, setPackPagination] = useState({
     courseId: id,
@@ -64,6 +66,7 @@ export function CourseHubPage({ id, user }: { id: string; user: User }) {
     [error, setError] = useState(""),
     [busy, setBusy] = useState(false),
     [aliases, setAliases] = useState("");
+  const batch = useBatchSelection(resources.data?.items ?? []);
   function edit(pack: Pack | null) {
     setEditing(pack);
     setTitle(pack?.title || "");
@@ -81,8 +84,8 @@ export function CourseHubPage({ id, user }: { id: string; user: User }) {
   const c = course.data;
   return (
     <>
-      <Link className="back-link" href="/courses">
-        科目与复习 / {c.name}
+      <Link className="back-link" href={c.parent ? `/courses/${c.parent.id}` : "/courses"}>
+        {c.parent ? `科目与复习 / ${c.parent.name} / ${c.name}` : `科目与复习 / ${c.name}`}
       </Link>
       <PageTitle
         eyebrow="YOUR COURSE, YOUR STUDY MAP"
@@ -99,6 +102,17 @@ export function CourseHubPage({ id, user }: { id: string; user: User }) {
           ) : undefined
         }
       />
+      {c.children && c.children.length > 0 && (
+        <div className="subcourse-chips hub" aria-label="下属二级分科">
+          {c.children.map((sub) => (
+            <Link key={sub.id} href={`/courses/${sub.id}`} className="subcourse-chip">
+              <CourseIcon iconKey={sub.iconKey} size={14} />
+              <span>{sub.name}</span>
+              <small>{sub.resourceCount} 份</small>
+            </Link>
+          ))}
+        </div>
+      )}
       <div className="course-hub-actions">
         <Link className="button secondary" href={`/materials?courseId=${id}`}>
           全部资料（{resources.data?.total ?? c.resourceCount}）
@@ -445,9 +459,25 @@ export function CourseHubPage({ id, user }: { id: string; user: User }) {
           title="最近分享的课程资料"
           href={`/materials?courseId=${id}`}
         />
+        {Boolean(resources.data?.items.length) && (
+          <BatchDownloadBar
+            items={resources.data?.items ?? []}
+            selectMode={batch.selectMode}
+            selectedIds={batch.selectedIds}
+            onToggleMode={batch.toggleMode}
+            onSelectPage={batch.selectPage}
+            onClear={batch.clearSelection}
+          />
+        )}
         <div className="resource-grid library-grid">
           {resources.data?.items.map((r) => (
-            <ResourceCard key={r.id} resource={r} />
+            <ResourceCard
+              key={r.id}
+              resource={r}
+              selectable={batch.selectMode}
+              selected={batch.selectedIds.includes(r.id)}
+              onToggle={() => batch.toggleItem(r.id)}
+            />
           ))}
         </div>
       </section>

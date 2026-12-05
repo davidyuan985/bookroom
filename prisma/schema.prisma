@@ -133,10 +133,16 @@ model Course {
   nameKey       String @unique
   description String     @default("")
   aliases     Json @default("[]")
+  iconKey     String     @default("book")
+  parentId    String?
+  parent      Course?    @relation("CourseTree", fields: [parentId], references: [id], onDelete: SetNull)
+  children    Course[]   @relation("CourseTree")
   packs       Pack[]
   follows     Follow[]
   resources   Resource[]
   topics      Topic[]
+
+  @@index([parentId])
 }
 
 model Follow {

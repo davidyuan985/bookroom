@@ -10,7 +10,13 @@ import { body, id, json, limit, textField } from "./http";
 import { fail, missing } from "./errors";
 import type { Member } from "./auth";
 import { assetSelect } from "./resource-fields";
-import { courseDto, courseInput, courseSelect, createCourse } from "./courses";
+import {
+  COURSE_ICON_KEYS,
+  courseDto,
+  courseInput,
+  courseSelect,
+  createCourse,
+} from "./courses";
 import { stringArray } from "../lib/normalization";
 
 const person = { id: true, nickname: true } as const;
@@ -75,8 +81,30 @@ export async function library(
       if (user.role !== "ADMIN") fail(403, "需要管理员权限");
       const data = await body(
         req,
-        z.object({ aliases: z.array(textField(160)).max(30) }).strict(),
+        z
+          .object({
+            aliases: z.array(textField(160)).max(30).optional(),
+            iconKey: z.enum(COURSE_ICON_KEYS).optional(),
+            parentId: id.nullable().optional(),
+          })
+          .strict(),
       );
+      if (data.parentId !== undefined) {
+        if (data.parentId === key) fail(400, "不能将自己设为父科目");
+        if (data.parentId) {
+          const parent = await db.course.findUnique({
+            where: { id: data.parentId },
+            select: { id: true, parentId: true },
+          });
+          if (!parent) fail(400, "所属一级学科不存在");
+          if (parent.parentId) fail(400, "仅支持两级父子科目树");
+          const childCount = await db.course.count({
+            where: { parentId: key },
+          });
+          if (childCount > 0)
+            fail(400, "已有子科目的学科不能再降为二级科目");
+        }
+      }
       return json(
         courseDto(
           await db.course.update({
@@ -161,10 +189,20 @@ export async function library(
         .max(100)
         .transform((value) => Math.min(value, 50))
         .parse(p.get("pageSize") ?? p.get("limit") ?? 20);
+      let courseFilter: string | { in: string[] } | undefined = courseId;
+      if (courseId) {
+        const children = await db.course.findMany({
+          where: { parentId: courseId },
+          select: { id: true },
+        });
+        if (children.length) {
+          courseFilter = { in: [courseId, ...children.map((c) => c.id)] };
+        }
+      }
       const where: Prisma.ResourceWhereInput = {
         status: "PUBLISHED",
         kind,
-        courseId,
+        courseId: courseFilter,
         materialType: z
           .enum(MaterialType)
           .optional()

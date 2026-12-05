@@ -7,6 +7,7 @@ import { db, lock, type Tx, writeTransaction } from "./db";
 import { body, id, json, limit } from "./http";
 import { fail, missing } from "./errors";
 import { fileFormat, assertCapacity } from "./storage-rules";
+import { inspectStoredAsset } from "./security-scan";
 import {
   assetPath,
   ensureStorage,
@@ -300,6 +301,17 @@ export async function uploads(req: Request, parts: string[], user: Member) {
         } catch {
           await rm(assetPath(row.storageKey!, "blob"), { force: true });
           fail(422, "图片无效或超过2000万像素");
+        }
+      } else {
+        try {
+          await inspectStoredAsset(
+            assetPath(row.storageKey!, "blob"),
+            row.format,
+            row.fileSize,
+          );
+        } catch (err) {
+          await rm(assetPath(row.storageKey!, "blob"), { force: true });
+          throw err;
         }
       }
       await writeTransaction(async (tx) => {

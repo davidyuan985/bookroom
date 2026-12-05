@@ -26,7 +26,10 @@ import {
   dateText,
   materialTypes,
   answerLabels,
+  courseIconOptions,
 } from "@/lib/models";
+import { CourseIcon } from "../file-badge";
+import { BatchDownloadBar, useBatchSelection } from "../batch-bar";
 import {
   PageTitle,
   SectionTitle,
@@ -142,13 +145,13 @@ export function Dashboard({ user }: { user: User }) {
           </span>
           <h2>校内课程资料沉淀库：无广告、免限速、AI 伴读溯源</h2>
           <p>
-            汇集课程课件、历年真题、实验讲义与经典书目，支持在线阅读记忆进度、MP3 听力原件直下，以及每日书房签运与同学求资料互助。
+            汇集课程课件、历年真题、实验讲义与经典书目，支持二级学科归档、AI 伴读定位、原文件直下与多选批量打包下载。
           </p>
           <div className="guide-banner-pills">
-            <span>课程结构化归档</span>
+            <span>二级科目归档</span>
             <span>AI 页码级伴读</span>
-            <span>原文件零限速直下</span>
-            <span>每日签运 · 800+ 赠语</span>
+            <span>原件直下 · 批量打包</span>
+            <span>校内同学互助</span>
           </div>
         </div>
         <div className="guide-banner-cta">
@@ -371,18 +374,26 @@ export function Dashboard({ user }: { user: User }) {
             <ErrorBox message={courses.error} />
             {courses.data?.items.length ? (
               <div className="course-shortcuts">
-                {courses.data.items.slice(0, 5).map((c) => (
-                  <Link key={c.id} href={`/courses/${c.id}`}>
-                    <span className="course-symbol">
-                      <BookOpen size={16} />
-                    </span>
-                    <span>
-                      {c.name}
-                      <small>{c.resourceCount} 份资料</small>
-                    </span>
-                    <ArrowUpRight size={14} />
-                  </Link>
-                ))}
+                {courses.data.items
+                  .filter((c) => !c.parentId)
+                  .slice(0, 5)
+                  .map((c) => (
+                    <Link key={c.id} href={`/courses/${c.id}`}>
+                      <span className="course-symbol">
+                        <CourseIcon iconKey={c.iconKey} size={16} />
+                      </span>
+                      <span>
+                        {c.name}
+                        <small>
+                          {c.resourceCount} 份资料
+                          {c.children?.length
+                            ? ` · ${c.children.length} 个分科`
+                            : ""}
+                        </small>
+                      </span>
+                      <ArrowUpRight size={14} />
+                    </Link>
+                  ))}
               </div>
             ) : (
               <Link className="text-button" href="/courses">
@@ -457,6 +468,17 @@ export function LibraryPage({ shelf }: { shelf?: string }) {
     page?: number;
     pageSize?: number;
   }>(`/resources?${query}`);
+  const batch = useBatchSelection(resources.data?.items ?? []);
+  const allCourses = courses.data?.items ?? [];
+  const parentCourses = allCourses.filter((c) => !c.parentId);
+  const childrenByParent = new Map<string, Course[]>();
+  for (const c of allCourses) {
+    if (c.parentId) {
+      const list = childrenByParent.get(c.parentId) ?? [];
+      list.push(c);
+      childrenByParent.set(c.parentId, list);
+    }
+  }
   function change(set: (s: string) => void, value: string) {
     set(value);
     setPage(1);
@@ -516,11 +538,16 @@ export function LibraryPage({ shelf }: { shelf?: string }) {
             onChange={(e) => change(setCourseId, e.target.value)}
           >
             <option value="">全部课程</option>
-            {courses.data?.items.map((c) => (
+            {parentCourses.flatMap((c) => [
               <option key={c.id} value={c.id}>
                 {c.name}
-              </option>
-            ))}
+              </option>,
+              ...(childrenByParent.get(c.id) ?? []).map((sub) => (
+                <option key={sub.id} value={sub.id}>
+                  {"　↳ " + sub.name}
+                </option>
+              )),
+            ])}
           </select>
         )}
         <button
@@ -606,13 +633,29 @@ export function LibraryPage({ shelf }: { shelf?: string }) {
         <Loading />
       ) : resources.data?.items.length ? (
         <>
-          <p className="result-count">
-            找到 {resources.data.total ?? resources.data.items.length} 份内容 ·
-            按最新分享排序
-          </p>
+          <div className="library-result-head">
+            <p className="result-count">
+              找到 {resources.data.total ?? resources.data.items.length} 份内容 ·
+              按最新分享排序
+            </p>
+            <BatchDownloadBar
+              items={resources.data.items}
+              selectMode={batch.selectMode}
+              selectedIds={batch.selectedIds}
+              onToggleMode={batch.toggleMode}
+              onSelectPage={batch.selectPage}
+              onClear={batch.clearSelection}
+            />
+          </div>
           <div className="resource-grid library-grid">
             {resources.data.items.map((r) => (
-              <ResourceCard key={r.id} resource={r} />
+              <ResourceCard
+                key={r.id}
+                resource={r}
+                selectable={batch.selectMode}
+                selected={batch.selectedIds.includes(r.id)}
+                onToggle={() => batch.toggleItem(r.id)}
+              />
             ))}
           </div>
           {(resources.data.total || 0) > 24 && (
@@ -689,6 +732,8 @@ export function CoursesPage() {
               const created = await mutate<Course>("/courses", {
                 name: data.get("name"),
                 description: data.get("description"),
+                iconKey: data.get("iconKey") || "book",
+                parentId: data.get("parentId") || null,
               });
               setCreating(false);
               refresh();
@@ -707,6 +752,27 @@ export function CoursesPage() {
               maxLength={160}
               placeholder="例如：线性代数"
             />
+          </Field>
+          <Field label="所属一级学科（选填，留空则作为一级学科/独立科目）">
+            <select name="parentId" defaultValue="">
+              <option value="">无（作为一级学科 / 独立科目）</option>
+              {courses.data?.items
+                .filter((c) => !c.parentId)
+                .map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name}
+                  </option>
+                ))}
+            </select>
+          </Field>
+          <Field label="学科图标">
+            <select name="iconKey" defaultValue="book">
+              {courseIconOptions.map((opt) => (
+                <option key={opt.key} value={opt.key}>
+                  {opt.label}
+                </option>
+              ))}
+            </select>
           </Field>
           <Field label="课程简介（选填）">
             <textarea
@@ -728,37 +794,61 @@ export function CoursesPage() {
         <Loading />
       ) : (
         <div className="course-grid">
-          {courses.data?.items.map((c) => (
-            <section className="course-card" key={c.id}>
-              <BookOpen size={28} strokeWidth={1.2} />
-              <h2>{c.name}</h2>
-              <p>{c.description || "一起整理资料，也一起解决问题。"}</p>
-              <span className="muted">{c.resourceCount} 份资料</span>
-              <div className="course-actions">
-                <Link className="button secondary" href={`/courses/${c.id}`}>
-                  查看资料
-                </Link>
-                <button
-                  className={`button ${c.followed ? "secondary" : ""}`}
-                  disabled={busy === c.id}
-                  onClick={async () => {
-                    setBusy(c.id);
-                    setError("");
-                    try {
-                      await mutate(`/courses/${c.id}/follow`);
-                      refresh();
-                    } catch (e) {
-                      setError((e as Error).message);
-                    } finally {
-                      setBusy("");
-                    }
-                  }}
-                >
-                  {c.followed ? "已关注" : "关注课程"}
-                </button>
-              </div>
-            </section>
-          ))}
+          {courses.data?.items
+            .filter((c) => !c.parentId)
+            .map((c) => (
+              <section className="course-card" key={c.id}>
+                <div className="course-card-head">
+                  <span className="course-icon-badge">
+                    <CourseIcon iconKey={c.iconKey} size={24} strokeWidth={1.6} />
+                  </span>
+                  <span className="badge">
+                    {c.children?.length ? `一级学科 · ${c.children.length} 个分科` : "科目"}
+                  </span>
+                </div>
+                <h2>{c.name}</h2>
+                <p>{c.description || "一起整理资料，也一起解决问题。"}</p>
+                {c.children && c.children.length > 0 && (
+                  <div className="subcourse-chips" aria-label="下属分科">
+                    {c.children.map((sub) => (
+                      <Link
+                        key={sub.id}
+                        href={`/courses/${sub.id}`}
+                        className="subcourse-chip"
+                      >
+                        <CourseIcon iconKey={sub.iconKey} size={13} />
+                        <span>{sub.name}</span>
+                        <small>{sub.resourceCount}</small>
+                      </Link>
+                    ))}
+                  </div>
+                )}
+                <span className="muted">{c.resourceCount} 份资料</span>
+                <div className="course-actions">
+                  <Link className="button secondary" href={`/courses/${c.id}`}>
+                    查看资料
+                  </Link>
+                  <button
+                    className={`button ${c.followed ? "secondary" : ""}`}
+                    disabled={busy === c.id}
+                    onClick={async () => {
+                      setBusy(c.id);
+                      setError("");
+                      try {
+                        await mutate(`/courses/${c.id}/follow`);
+                        refresh();
+                      } catch (e) {
+                        setError((e as Error).message);
+                      } finally {
+                        setBusy("");
+                      }
+                    }}
+                  >
+                    {c.followed ? "已关注" : "关注课程"}
+                  </button>
+                </div>
+              </section>
+            ))}
         </div>
       )}
       {!courses.loading && !courses.data?.items.length && (

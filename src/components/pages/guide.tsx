@@ -31,15 +31,15 @@ const PILLARS = [
   },
   {
     icon: Zap,
-    tag: "CLEAN & DIRECT",
-    title: "零广告 · 无网盘限速直连下载",
-    desc: "没有弹窗广告、没有提取码与客户端限速。PDF / EPUB / DOCX / 图片支持在线阅读并记忆进度，MP3 听力与大体积资料支持原文件高速直下。",
+    tag: "CLEAN & BATCH",
+    title: "零广告 · 原件直下与批量打包",
+    desc: "没有弹窗广告与网盘限速。PDF / EPUB / DOCX / 图片支持在线阅读并记忆进度，MP3 听力与课件支持单份直下，也支持勾选多份资料一键打包 ZIP 下载。",
   },
   {
     icon: MessagesSquare,
     tag: "CAMPUS COMMUNITY",
-    title: "每日书房签运与同学互助广场",
-    desc: "每天来书房签到抽取大学生活宜忌与 800+ 出处明确的文学哲学赠语；遇到缺漏资料可在交流广场发起「求资料」接力补充。",
+    title: "学习记录与同学互助广场",
+    desc: "在「成长记录」沉淀每日学习投入；遇到缺漏试卷、笔记或实验指导，可在交流广场发起「求资料」话题，由同学和管理员接力补充。",
   },
 ];
 
@@ -60,8 +60,8 @@ const STEPS = [
   },
   {
     num: "03",
-    title: "每日签运与交流互助",
-    desc: "每天在今日书房签到解锁今日宜忌与名家赠语，在「成长记录」沉淀学习时长，或在「交流广场」提问讨论与发起求资料。",
+    title: "讨论答疑与求资料互助",
+    desc: "在「交流广场」围绕课程难点提问、分享复习心得，或发起「求资料」请求；也可以在「成长记录」写下每天的学习进度。",
     href: "/topics",
     cta: "逛逛交流广场",
   },
@@ -116,8 +116,8 @@ export function GuidePage() {
             <span>个学习交流话题</span>
           </div>
           <div className="guide-metric">
-            <strong>800+</strong>
-            <span>句名家书签赠语</span>
+            <strong>2 级</strong>
+            <span>学科与科目分类</span>
           </div>
         </div>
       </section>
@@ -210,7 +210,7 @@ export function GuidePage() {
         <div className="guide-footer-cta">
           <div>
             <strong>准备好了吗？</strong>
-            <span>去课程书架挑选你需要的第一份资料，或回今日书房抽一张今日签运。</span>
+            <span>去课程书架挑选你需要的第一份资料，或按科目批量打包下载。</span>
           </div>
           <div className="guide-footer-btns">
             <Link href="/materials" className="button">

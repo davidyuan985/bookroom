@@ -38,6 +38,7 @@ import {
   Loading,
   SearchBox,
 } from "../ui";
+import { FileTypeBadge } from "../file-badge";
 import { ResourceAssistant } from "../assistant";
 
 export function ReportButton({ type, id }: { type: string; id: string }) {
@@ -133,8 +134,9 @@ export function ResourcePage({ id, user }: { id: string; user: User }) {
               ))}
             </div>
             <div className="detail-meta">
-              <span>
-                {r.format.toUpperCase()} · {sizeText(r.fileSize)}
+              <span className="resource-meta-format">
+                <FileTypeBadge format={r.format} />
+                <span>{sizeText(r.fileSize)}</span>
               </span>
               <span>
                 {r.uploadedBy.nickname} 分享于 {dateText(r.createdAt)}

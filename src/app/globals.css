@@ -4279,3 +4279,201 @@ td small {
     align-items: flex-start;
   }
 }
+
+
+.file-type-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 7px;
+  border-radius: 5px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.4px;
+  line-height: 1.4;
+}
+
+.file-type-badge.compact {
+  font-size: 9px;
+  padding: 2px 5px;
+  margin-bottom: 8px;
+  align-self: flex-start;
+}
+
+.book-cover.large .file-type-badge.compact {
+  font-size: 11px;
+  padding: 3px 8px;
+  margin-bottom: 18px;
+}
+
+.file-type-badge.fmt-pdf {
+  background: #fbeee9;
+  color: #a94332;
+}
+
+.file-type-badge.fmt-docx {
+  background: #eaf1fb;
+  color: #2b5896;
+}
+
+.file-type-badge.fmt-epub {
+  background: #eaf3ec;
+  color: #32643d;
+}
+
+.file-type-badge.fmt-txt {
+  background: #eff2f0;
+  color: #54615b;
+}
+
+.file-type-badge.fmt-pptx {
+  background: #fdf1e7;
+  color: #b56122;
+}
+
+.file-type-badge.fmt-xlsx {
+  background: #e8f5ee;
+  color: #266f4a;
+}
+
+.file-type-badge.fmt-mp3 {
+  background: #f3eefb;
+  color: #6b4394;
+}
+
+.file-type-badge.fmt-img {
+  background: #e9f4f5;
+  color: #296e76;
+}
+
+.resource-meta-format {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.resource-card.selectable {
+  position: relative;
+  text-align: left;
+  cursor: pointer;
+  width: 100%;
+  font: inherit;
+  color: inherit;
+}
+
+.resource-card.selectable.selected {
+  border-color: var(--green);
+  background: #f5f9f0;
+  box-shadow: 0 0 0 2px #425f4924;
+}
+
+.batch-checkbox {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  border: 1.5px solid #b5c4ab;
+  background: #fff;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: #fff;
+  z-index: 2;
+}
+
+.batch-checkbox.checked {
+  background: var(--green);
+  border-color: var(--green);
+}
+
+.library-result-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+
+.library-result-head .result-count {
+  margin: 0;
+}
+
+.batch-bar-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.batch-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.batch-summary {
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.batch-summary strong {
+  color: var(--green-dark);
+}
+
+.course-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 6px;
+}
+
+.course-icon-badge {
+  width: 44px;
+  height: 44px;
+  border-radius: 10px;
+  background: var(--sage);
+  border: 1px solid #d9e3d1;
+  color: var(--green);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.subcourse-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0 0 14px;
+}
+
+.subcourse-chips.hub {
+  margin: 4px 0 20px;
+}
+
+.subcourse-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: #fafbf7;
+  color: var(--ink);
+  font-size: 12.5px;
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+
+.subcourse-chip:hover {
+  border-color: var(--green);
+  background: var(--sage);
+}
+
+.subcourse-chip small {
+  font-size: 11px;
+  color: var(--muted);
+}

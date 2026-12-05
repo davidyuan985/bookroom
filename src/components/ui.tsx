@@ -3,11 +3,12 @@ import Link from "next/link";
 import { useEffect, useState, type ReactNode } from "react";
 import {
   BookOpen,
-  FileText,
+  Check,
   MessageCircle,
   Bookmark,
   Search,
 } from "lucide-react";
+import { FileTypeBadge, FileTypeIcon } from "./file-badge";
 import {
   Resource,
   Topic,
@@ -164,23 +165,42 @@ export function BookCover({
       className={`book-cover ${color} ${large ? "large" : ""}`}
       aria-hidden="true"
     >
-      <span className="cover-format">{resource.format.toUpperCase()}</span>
+      <FileTypeBadge format={resource.format} compact />
       <span className="cover-title">{resource.title}</span>
       <span className="cover-line" />
       <span className="cover-author">
         {resource.author || kinds[resource.kind]}
       </span>
-      <BookOpen
+      <FileTypeIcon
+        format={resource.format}
         className="cover-mark"
         size={large ? 54 : 30}
-        strokeWidth={0.8}
+        strokeWidth={0.9}
       />
     </div>
   );
 }
-export function ResourceCard({ resource }: { resource: Resource }) {
-  return (
-    <Link href={`/resources/${resource.id}`} className="resource-card">
+export function ResourceCard({
+  resource,
+  selectable = false,
+  selected = false,
+  onToggle,
+}: {
+  resource: Resource;
+  selectable?: boolean;
+  selected?: boolean;
+  onToggle?: () => void;
+}) {
+  const inner = (
+    <>
+      {selectable && (
+        <span
+          className={`batch-checkbox ${selected ? "checked" : ""}`}
+          aria-hidden="true"
+        >
+          {selected && <Check size={13} strokeWidth={2.5} />}
+        </span>
+      )}
       <BookCover resource={resource} />
       <div className="resource-info">
         <div className="resource-label">
@@ -195,13 +215,30 @@ export function ResourceCard({ resource }: { resource: Resource }) {
           {resource.description || "打开看看这份同学分享的内容。"}
         </p>
         <div className="resource-meta">
-          <span>
-            <FileText size={12} />
-            {resource.format.toUpperCase()} · {sizeText(resource.fileSize)}
+          <span className="resource-meta-format">
+            <FileTypeBadge format={resource.format} />
+            <span>{sizeText(resource.fileSize)}</span>
           </span>
           <span>{dateText(resource.createdAt)}</span>
         </div>
       </div>
+    </>
+  );
+  if (selectable) {
+    return (
+      <button
+        type="button"
+        className={`resource-card selectable ${selected ? "selected" : ""}`}
+        aria-pressed={selected}
+        onClick={onToggle}
+      >
+        {inner}
+      </button>
+    );
+  }
+  return (
+    <Link href={`/resources/${resource.id}`} className="resource-card">
+      {inner}
     </Link>
   );
 }

@@ -9,6 +9,18 @@ export type User = {
   avatarUpdatedAt?: string | null;
   disabled: boolean;
 };
+export const courseIconOptions = [
+  { key: "math", label: "数学" },
+  { key: "physics", label: "物理" },
+  { key: "engineering", label: "工科" },
+  { key: "cs", label: "计算机" },
+  { key: "english", label: "外语 / 英语" },
+  { key: "agri", label: "农学 / 生命" },
+  { key: "humanities", label: "人文社科" },
+  { key: "econ", label: "经济管理" },
+  { key: "book", label: "综合科目" },
+] as const;
+
 export type Course = {
   id: string;
   slug: string;
@@ -17,6 +29,15 @@ export type Course = {
   followed: boolean;
   resourceCount: number;
   aliases?: string[];
+  iconKey?: string;
+  parentId?: string | null;
+  parent?: { id: string; name: string; iconKey?: string } | null;
+  children?: {
+    id: string;
+    name: string;
+    iconKey?: string;
+    resourceCount: number;
+  }[];
 };
 export type Resource = {
   id: string;

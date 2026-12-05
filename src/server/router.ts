@@ -15,7 +15,7 @@ import { uploads, serveAsset, assertResourceAccess } from "./uploads";
 import { aiConfig, ask } from "./ai";
 import { resourceText } from "./extraction";
 import { packs } from "./packs";
-import { downloadResource } from "./downloads";
+import { batchDownloadResources, downloadResource } from "./downloads";
 import { preparedTextSchema } from "../lib/prepared-text";
 import { savePreparedText } from "./prepared-text";
 import { body } from "./http";
@@ -77,6 +77,13 @@ export async function dispatch(
     }
     if (route === "GET /resources/:id/download")
       return await downloadResource(req, action, user);
+    if (route === "POST /resources/batch-download") {
+      const payload = await body(
+        req,
+        z.object({ resourceIds: z.array(z.string().uuid()).min(1).max(40) }).strict(),
+      );
+      return await batchDownloadResources(req, payload.resourceIds, user);
+    }
     switch (group) {
       case "admin":
         return await admin(req, route, parts[2], user);
