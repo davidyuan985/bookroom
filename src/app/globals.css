@@ -4833,10 +4833,10 @@ td small {
 }
 .notebook-course-picker select {
   min-width: 220px;
-  padding: 7px 10px;
+  padding: 7px 36px 7px 12px;
   border-radius: 6px;
   border: 1px solid var(--line);
-  background: var(--paper);
+  background-color: var(--paper);
   color: var(--ink);
 }
 .notebook-page {
@@ -4881,10 +4881,10 @@ td small {
 .notebook-preview-switcher select {
   flex: 1;
   min-width: 0;
-  padding: 5px 10px;
+  padding: 6px 36px 6px 12px;
   border: 1px solid var(--line);
   border-radius: 6px;
-  background: var(--paper);
+  background-color: var(--paper);
   color: var(--ink);
   font-size: 13px;
   font-weight: 600;
@@ -5453,7 +5453,7 @@ html[data-theme="dark"] select,
 html[data-theme="dark"] textarea,
 html[data-theme="dark"] .search-box,
 html[data-theme="dark"] .visibility-user-list {
-  background: var(--surface-inset);
+  background-color: var(--surface-inset);
   border-color: var(--line);
   color: var(--ink);
 }
@@ -5691,7 +5691,12 @@ html[data-theme="dark"] .login-books > div:nth-child(3) {
 
 /* Complete Dark-Mode Audit: Icons, Select Chevrons, /me Profile, Checkins, Admin */
 html[data-theme="dark"] select {
+  background-color: var(--surface-inset);
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' fill='none' stroke='%239ec4a7' viewBox='0 0 24 24'%3E%3Cpath d='m7 10 5 5 5-5'/%3E%3C/svg%3E");
+  background-position: right 12px center;
+  background-repeat: no-repeat;
+  background-size: 16px 16px;
+  padding-right: 36px;
 }
 html[data-theme="dark"] .button svg {
   color: var(--accent-ink);
