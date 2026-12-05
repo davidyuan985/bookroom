@@ -7,6 +7,7 @@ import {
   MessageCircle,
   Bookmark,
   Search,
+  Lock,
 } from "lucide-react";
 import { FileTypeBadge, FileTypeIcon } from "./file-badge";
 import {
@@ -16,6 +17,7 @@ import {
   categories,
   dateText,
   sizeText,
+  visibilityLabels,
 } from "@/lib/models";
 
 export function Avatar({
@@ -260,6 +262,11 @@ export function TopicRow({ topic }: { topic: Topic }) {
           </div>
           <h3>
             {topic.resolved && <span className="badge resolved">已解决</span>}
+            {topic.visibility && topic.visibility !== "MEMBERS" && (
+              <span className="badge">
+                <Lock size={11} /> {visibilityLabels[topic.visibility]}
+              </span>
+            )}
             {topic.title}
           </h3>
           <p>{topic.content}</p>

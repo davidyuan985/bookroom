@@ -110,6 +110,7 @@ export function ResourcePage({ id, user }: { id: string; user: User }) {
   const router = useRouter();
   const resource = useApi<Resource>(`/resources/${id}`),
     [error, setError] = useState(""),
+    [scopeSaved, setScopeSaved] = useState(""),
     [busy, setBusy] = useState(false),
     [editScope, setEditScope] = useState(false),
     [visState, setVisState] = useState<{
@@ -374,6 +375,7 @@ export function TopicPage({ id, user }: { id: string; user: User }) {
   const router = useRouter();
   const topic = useApi<Topic>(`/topics/${id}`),
     [error, setError] = useState(""),
+    [scopeSaved, setScopeSaved] = useState(""),
     [busy, setBusy] = useState(false),
     [editScope, setEditScope] = useState(false),
     [visState, setVisState] = useState<{
@@ -393,9 +395,10 @@ export function TopicPage({ id, user }: { id: string; user: User }) {
         <div className="tag-list">
           <span>{t.course?.name || categories[t.category]}</span>
           {t.resolved && <span className="resolved">已解决</span>}
-          {t.visibility && t.visibility !== "MEMBERS" && (
+          {(canManage || (t.visibility && t.visibility !== "MEMBERS")) && (
             <span>
-              <Lock size={12} /> {visibilityLabels[t.visibility]}
+              <Lock size={12} />{" "}
+              {visibilityLabels[t.visibility || "MEMBERS"]}
             </span>
           )}
         </div>
@@ -453,12 +456,13 @@ export function TopicPage({ id, user }: { id: string; user: User }) {
                       visibility: t.visibility ?? "MEMBERS",
                       audienceIds: t.audienceIds ?? [],
                     });
+                    setScopeSaved("");
                   }
                   setEditScope(!editScope);
                 }}
               >
                 <Lock size={14} />
-                {editScope ? "收起权限设置" : "可见权限"}
+                {editScope ? "收起可见范围" : "调整可见范围"}
               </button>
               <button
                 type="button"
@@ -500,9 +504,11 @@ export function TopicPage({ id, user }: { id: string; user: User }) {
               onClick={async () => {
                 setBusy(true);
                 setError("");
+                setScopeSaved("");
                 try {
                   await mutate(`/topics/${id}`, visState, "PATCH");
                   setEditScope(false);
+                  setScopeSaved(`已更新为「${visibilityLabels[visState.visibility]}」`);
                   refresh();
                 } catch (e) {
                   setError((e as Error).message);
@@ -514,6 +520,11 @@ export function TopicPage({ id, user }: { id: string; user: User }) {
               保存可见范围
             </button>
           </div>
+        )}
+        {scopeSaved && (
+          <p className="success" role="status">
+            {scopeSaved}
+          </p>
         )}
         <ErrorBox message={error} />
       </article>

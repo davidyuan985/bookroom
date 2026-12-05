@@ -4575,6 +4575,48 @@ td small {
   font-size: 18px;
 }
 
+.courses-sections {
+  display: flex;
+  flex-direction: column;
+  gap: 30px;
+}
+.courses-empty-followed {
+  padding: 20px 22px;
+  border: 1px dashed var(--line);
+  border-radius: 10px;
+  background: var(--sage);
+  color: var(--muted);
+  font-size: 14px;
+}
+.course-grid.view-compact {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 14px;
+}
+.course-grid.view-compact .course-card {
+  padding: 15px;
+  gap: 8px;
+}
+.course-grid.view-compact .course-icon-badge {
+  width: 36px;
+  height: 36px;
+}
+.course-grid.view-compact .course-card > p {
+  display: none;
+}
+.course-grid.view-compact .course-card h2 {
+  font-size: 16px;
+}
+.course-grid.view-large {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 24px;
+}
+.course-grid.view-large .course-card {
+  padding: 26px;
+}
+.course-grid.view-large .course-card h2 {
+  font-size: 22px;
+}
+
 .recommend-badge {
   display: inline-block;
   margin-bottom: 4px;
@@ -5786,6 +5828,11 @@ html[data-theme="dark"] .calendar-card > p,
 html[data-theme="dark"] .calendar-card > p strong {
   color: var(--green-dark);
 }
+html[data-theme="dark"] .courses-empty-followed {
+  background: var(--sage);
+  border-color: var(--line-strong);
+  color: var(--muted);
+}
 
 @media (max-width: 1250px) {
   .notebook-floating-dock {
@@ -5797,7 +5844,9 @@ html[data-theme="dark"] .calendar-card > p strong {
 @media (max-width: 1120px) {
   .qa-grid,
   .recent-reading-cards,
-  .resource-grid.view-compact {
+  .resource-grid.view-compact,
+  .course-grid.view-compact,
+  .course-grid.view-large {
     grid-template-columns: 1fr;
   }
   .topbar-search {

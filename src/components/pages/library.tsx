@@ -851,6 +851,7 @@ export function LibraryPage({ shelf }: { shelf?: string }) {
 
 export function CoursesPage() {
   const router = useRouter();
+  const [viewSize, setViewSize] = useViewSize();
   const [creating, setCreating] = useState(false),
     [page, setPage] = useState(1),
     [submitting, setSubmitting] = useState(false);
@@ -859,9 +860,73 @@ export function CoursesPage() {
       total: number;
       page: number;
       pageSize: number;
-    }>(`/courses?page=${page}&limit=20`),
+    }>(`/courses?page=${page}&limit=50`),
     [error, setError] = useState(""),
     [busy, setBusy] = useState("");
+  const allItems = courses.data?.items ?? [];
+  const followedCourses = allItems.filter((c) => c.followed);
+  const unfollowedCourses = allItems.filter((c) => !c.parentId && !c.followed);
+
+  function renderCourseCard(c: Course) {
+    return (
+      <section className="course-card" key={c.id}>
+        <div className="course-card-head">
+          <span className="course-icon-badge">
+            <CourseIcon iconKey={c.iconKey} size={24} strokeWidth={1.6} />
+          </span>
+          <span className="badge">
+            {c.parent
+              ? `${c.parent.name} · 分科`
+              : c.children?.length
+                ? `一级学科 · ${c.children.length} 个分科`
+                : "科目"}
+          </span>
+        </div>
+        <h2>{c.name}</h2>
+        <p>{c.description || "一起整理资料，也一起解决问题。"}</p>
+        {c.children && c.children.length > 0 && (
+          <div className="subcourse-chips" aria-label="下属分科">
+            {c.children.map((sub) => (
+              <Link
+                key={sub.id}
+                href={`/courses/${sub.id}`}
+                className="subcourse-chip"
+              >
+                <CourseIcon iconKey={sub.iconKey} size={13} />
+                <span>{sub.name}</span>
+                <small>{sub.resourceCount}</small>
+              </Link>
+            ))}
+          </div>
+        )}
+        <span className="muted">{c.resourceCount} 份资料</span>
+        <div className="course-actions">
+          <Link className="button secondary" href={`/courses/${c.id}`}>
+            查看资料
+          </Link>
+          <button
+            className={`button ${c.followed ? "secondary" : ""}`}
+            disabled={busy === c.id}
+            onClick={async () => {
+              setBusy(c.id);
+              setError("");
+              try {
+                await mutate(`/courses/${c.id}/follow`);
+                refresh();
+              } catch (e) {
+                setError((e as Error).message);
+              } finally {
+                setBusy("");
+              }
+            }}
+          >
+            {c.followed ? "已关注" : "关注课程"}
+          </button>
+        </div>
+      </section>
+    );
+  }
+
   return (
     <>
       <PageTitle
@@ -869,10 +934,13 @@ export function CoursesPage() {
         title="在共同的课程里相遇。"
         description="不分专业。关注正在学习的课程，也可以旁听感兴趣的知识。"
         action={
-          <button className="button" onClick={() => setCreating(!creating)}>
-            <Plus size={17} />
-            {creating ? "收起表单" : "创建科目"}
-          </button>
+          <div className="page-title-actions">
+            <ViewSizeSwitch value={viewSize} onChange={setViewSize} />
+            <button className="button" onClick={() => setCreating(!creating)}>
+              <Plus size={17} />
+              {creating ? "收起表单" : "创建科目"}
+            </button>
+          </div>
         }
       />
       <ErrorBox message={courses.error || error} />
@@ -948,66 +1016,45 @@ export function CoursesPage() {
       )}
       {courses.loading ? (
         <Loading />
-      ) : (
-        <div className="course-grid">
-          {courses.data?.items
-            .filter((c) => !c.parentId)
-            .map((c) => (
-              <section className="course-card" key={c.id}>
-                <div className="course-card-head">
-                  <span className="course-icon-badge">
-                    <CourseIcon iconKey={c.iconKey} size={24} strokeWidth={1.6} />
-                  </span>
-                  <span className="badge">
-                    {c.children?.length ? `一级学科 · ${c.children.length} 个分科` : "科目"}
-                  </span>
-                </div>
-                <h2>{c.name}</h2>
-                <p>{c.description || "一起整理资料，也一起解决问题。"}</p>
-                {c.children && c.children.length > 0 && (
-                  <div className="subcourse-chips" aria-label="下属分科">
-                    {c.children.map((sub) => (
-                      <Link
-                        key={sub.id}
-                        href={`/courses/${sub.id}`}
-                        className="subcourse-chip"
-                      >
-                        <CourseIcon iconKey={sub.iconKey} size={13} />
-                        <span>{sub.name}</span>
-                        <small>{sub.resourceCount}</small>
-                      </Link>
-                    ))}
-                  </div>
-                )}
-                <span className="muted">{c.resourceCount} 份资料</span>
-                <div className="course-actions">
-                  <Link className="button secondary" href={`/courses/${c.id}`}>
-                    查看资料
-                  </Link>
-                  <button
-                    className={`button ${c.followed ? "secondary" : ""}`}
-                    disabled={busy === c.id}
-                    onClick={async () => {
-                      setBusy(c.id);
-                      setError("");
-                      try {
-                        await mutate(`/courses/${c.id}/follow`);
-                        refresh();
-                      } catch (e) {
-                        setError((e as Error).message);
-                      } finally {
-                        setBusy("");
-                      }
-                    }}
-                  >
-                    {c.followed ? "已关注" : "关注课程"}
-                  </button>
-                </div>
-              </section>
-            ))}
+      ) : allItems.length ? (
+        <div className="courses-sections">
+          <section>
+            <div className="section-title">
+              <h2>
+                已关注科目
+                <span className="tiny-label">FOLLOWED · {followedCourses.length}</span>
+              </h2>
+            </div>
+            {followedCourses.length ? (
+              <div className={`course-grid view-${viewSize}`}>
+                {followedCourses.map(renderCourseCard)}
+              </div>
+            ) : (
+              <div className="courses-empty-followed">
+                <p>还没有关注的科目呢，点击下方卡片里的「关注课程」即可加入。</p>
+              </div>
+            )}
+          </section>
+
+          <section>
+            <div className="section-title">
+              <h2>
+                更多科目
+                <span className="tiny-label">
+                  ALL SUBJECTS · {unfollowedCourses.length}
+                </span>
+              </h2>
+            </div>
+            {unfollowedCourses.length ? (
+              <div className={`course-grid view-${viewSize}`}>
+                {unfollowedCourses.map(renderCourseCard)}
+              </div>
+            ) : (
+              <p className="muted">全部一级学科都已关注，可点击上方卡片进入或切换分科。</p>
+            )}
+          </section>
         </div>
-      )}
-      {!courses.loading && !courses.data?.items.length && (
+      ) : (
         <Empty title="共同的课程，正在整理中" />
       )}
       {courses.data &&
