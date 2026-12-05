@@ -110,6 +110,15 @@ select {
   background-repeat: no-repeat;
   padding-right: 36px;
 }
+input[type="checkbox"],
+input[type="radio"] {
+  width: auto;
+  padding: 0;
+  margin: 0;
+  border-radius: 4px;
+  accent-color: var(--green);
+  cursor: pointer;
+}
 small {
   font-size: 13px;
 }
@@ -5093,11 +5102,11 @@ td small {
   gap: 6px;
 }
 .notebook-popover-row {
-  display: flex;
+  display: grid;
+  grid-template-columns: 20px 58px minmax(0, 1fr) 54px;
   align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  padding: 7px 9px;
+  gap: 10px;
+  padding: 8px 10px;
   border: 1px solid var(--line);
   border-radius: 8px;
   background: var(--bg);
@@ -5107,32 +5116,59 @@ td small {
   background: var(--sage);
 }
 .notebook-popover-row.no-text {
-  opacity: 0.72;
+  opacity: 0.65;
 }
-.notebook-popover-label {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex: 1;
-  min-width: 0;
-  cursor: pointer;
+.notebook-row-check {
+  width: 16px !important;
+  height: 16px !important;
+  justify-self: center;
+}
+.notebook-popover-row .file-type-badge {
+  width: 58px;
+  justify-content: center;
 }
 .notebook-popover-meta {
   display: flex;
   flex-direction: column;
   min-width: 0;
+  cursor: pointer;
 }
 .notebook-popover-meta strong {
-  font-size: 12.5px;
+  font-size: 13px;
+  line-height: 1.35;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 .notebook-popover-meta small {
   font-size: 11px;
+  line-height: 1.35;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+.notebook-row-preview-btn {
+  width: 54px;
+  padding: 4px 0;
+  border-radius: 6px;
+  border: 1px solid var(--line);
+  background: var(--paper);
+  color: var(--green-dark);
+  font-size: 12px;
+  font-weight: 600;
+  text-align: center;
+}
+.notebook-row-preview-btn:hover {
+  border-color: var(--green);
+  background: var(--sage);
+}
+.notebook-row-preview-btn.viewing {
+  border-color: var(--green);
+  background: var(--green);
+  color: #fff;
+}
+.notebook-row-preview-empty {
+  width: 54px;
 }
 .notebook-popover-empty {
   padding: 16px;
@@ -5651,6 +5687,99 @@ html[data-theme="dark"] .login-books > div:nth-child(2) {
 }
 html[data-theme="dark"] .login-books > div:nth-child(3) {
   background: #272219;
+}
+
+/* Complete Dark-Mode Audit: Icons, Select Chevrons, /me Profile, Checkins, Admin */
+html[data-theme="dark"] select {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' fill='none' stroke='%239ec4a7' viewBox='0 0 24 24'%3E%3Cpath d='m7 10 5 5 5-5'/%3E%3C/svg%3E");
+}
+html[data-theme="dark"] .button svg {
+  color: var(--accent-ink);
+}
+html[data-theme="dark"] .button.secondary svg,
+html[data-theme="dark"] .icon-button svg,
+html[data-theme="dark"] .text-button svg {
+  color: currentColor;
+}
+html[data-theme="dark"] .side-title > svg,
+html[data-theme="dark"] .course-card > svg,
+html[data-theme="dark"] .writing-note > svg,
+html[data-theme="dark"] .profile-shortcuts svg,
+html[data-theme="dark"] .empty > svg,
+html[data-theme="dark"] .assistant-empty > svg,
+html[data-theme="dark"] .quote-symbol,
+html[data-theme="dark"] .sidebar-note > svg,
+html[data-theme="dark"] .upload-layout .side-card > svg,
+html[data-theme="dark"] .mobile-nav > a.active {
+  color: var(--green-dark);
+}
+html[data-theme="dark"] .course-shortcuts > a > svg,
+html[data-theme="dark"] .user-profile > svg,
+html[data-theme="dark"] .reply-count,
+html[data-theme="dark"] .reply-count svg,
+html[data-theme="dark"] .topbar-search svg,
+html[data-theme="dark"] .search-box svg,
+html[data-theme="dark"] .reader-save-state svg,
+html[data-theme="dark"] .site-footer svg,
+html[data-theme="dark"] .mobile-nav > a {
+  color: var(--muted);
+}
+html[data-theme="dark"] .mobile-nav > a:nth-child(3) > svg {
+  color: var(--green);
+}
+html[data-theme="dark"] .profile-shortcuts > a,
+html[data-theme="dark"] .admin-summary > div,
+html[data-theme="dark"] .table-wrap,
+html[data-theme="dark"] .notebook-row-preview-btn {
+  background: var(--paper);
+  border-color: var(--line);
+  color: var(--ink);
+}
+html[data-theme="dark"] .profile-shortcuts > a:hover,
+html[data-theme="dark"] .notebook-row-preview-btn:hover {
+  background: var(--surface-2);
+  border-color: var(--green);
+}
+html[data-theme="dark"] .notebook-row-preview-btn.viewing {
+  background: var(--green);
+  border-color: var(--green);
+  color: var(--accent-ink);
+}
+html[data-theme="dark"] .profile-shortcuts span,
+html[data-theme="dark"] .guide-lead,
+html[data-theme="dark"] .detail-description,
+html[data-theme="dark"] .back-link {
+  color: var(--muted);
+}
+html[data-theme="dark"] .assistant-markdown h4,
+html[data-theme="dark"] .assistant-markdown h5,
+html[data-theme="dark"] .community-stats strong,
+html[data-theme="dark"] .text-button {
+  color: var(--ink);
+}
+html[data-theme="dark"] th {
+  background: var(--surface-2);
+  color: var(--muted);
+}
+html[data-theme="dark"] .avatar {
+  background: var(--sage);
+  color: var(--green-dark);
+  border: 1px solid var(--line-strong);
+}
+html[data-theme="dark"] .calendar-grid > span {
+  color: var(--muted);
+}
+html[data-theme="dark"] .calendar-grid > span.recorded {
+  background: rgba(126, 184, 140, 0.22);
+  color: #a6e2b4;
+}
+html[data-theme="dark"] .calendar-grid > span.today {
+  border-color: var(--green);
+  color: var(--ink);
+}
+html[data-theme="dark"] .calendar-card > p,
+html[data-theme="dark"] .calendar-card > p strong {
+  color: var(--green-dark);
 }
 
 @media (max-width: 1250px) {

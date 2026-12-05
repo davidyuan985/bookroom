@@ -627,32 +627,41 @@ export function NotebookPage() {
                       key={s.id}
                       className={`notebook-popover-row ${viewing ? "viewing" : ""} ${!s.hasText ? "no-text" : ""}`}
                     >
-                      <label className="notebook-popover-label">
-                        <input
-                          type="checkbox"
-                          checked={checked}
-                          disabled={!s.hasText}
-                          onChange={() => toggleSource(s)}
-                        />
-                        <FileTypeBadge format={s.format} compact />
-                        <span className="notebook-popover-meta">
-                          <strong>{s.title}</strong>
-                          <small className="muted">
-                            {sizeText(s.totalSize)} · {s.textHint}
-                          </small>
-                        </span>
+                      <input
+                        id={`nb-src-${s.id}`}
+                        type="checkbox"
+                        className="notebook-row-check"
+                        checked={checked}
+                        disabled={!s.hasText}
+                        onChange={() => toggleSource(s)}
+                      />
+                      <FileTypeBadge format={s.format} compact />
+                      <label
+                        htmlFor={`nb-src-${s.id}`}
+                        className="notebook-popover-meta"
+                      >
+                        <strong title={s.title}>{s.title}</strong>
+                        <small className="muted">
+                          {sizeText(s.totalSize)} ·{" "}
+                          {s.hasText ? `${s.chunkCount} 段正文` : s.textHint}
+                        </small>
                       </label>
-                      {previewable && (
+                      {previewable ? (
                         <button
                           type="button"
-                          className="text-button"
+                          className={`notebook-row-preview-btn ${viewing ? "viewing" : ""}`}
                           onClick={() => {
                             setActiveResourceId(s.id);
                             setPickerOpen(false);
                           }}
                         >
-                          {viewing ? "预览中" : "预览"}
+                          {viewing ? "当前" : "预览"}
                         </button>
+                      ) : (
+                        <span
+                          className="notebook-row-preview-empty"
+                          aria-hidden="true"
+                        />
                       )}
                     </li>
                   );
