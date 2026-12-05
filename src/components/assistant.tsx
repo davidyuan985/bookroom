@@ -10,16 +10,26 @@ import {
 } from "lucide-react";
 import { mutate, useApi } from "@/lib/api";
 import { ErrorBox, Field } from "./ui";
-type Source = { id: string; locator: string; excerpt: string };
-type Answer = {
+export type Source = {
+  id: string;
+  locator: string;
+  excerpt: string;
+  resourceId?: string;
+  resourceTitle?: string;
+};
+export type Answer = {
   answer: string;
   sources: Source[];
   usage: { contextBytes: number; inputTokens?: number; outputTokens?: number };
   remaining: number;
 };
-type Turn = { role: "user" | "assistant"; content: string; sources?: Source[] };
+export type Turn = {
+  role: "user" | "assistant";
+  content: string;
+  sources?: Source[];
+};
 
-function splitFollowups(markdown: string): {
+export function splitFollowups(markdown: string): {
   body: string;
   followups: string[];
 } {
@@ -41,10 +51,10 @@ function splitFollowups(markdown: string): {
   return { body: body || markdown, followups };
 }
 
-function renderInline(
+export function renderInline(
   text: string,
   sourceMap: Map<string, { index: number; source: Source }>,
-  onLocate: (locator: string) => void,
+  onLocate: (locator: string, resourceId?: string) => void,
   keyPrefix: string,
 ): ReactNode[] {
   const nodes: ReactNode[] = [];
@@ -78,10 +88,17 @@ function renderInline(
             type="button"
             className="assistant-citation"
             key={`${keyPrefix}-${k++}`}
-            title={hit.source.locator || "定位到资料依据"}
-            onClick={() => onLocate(hit.source.locator)}
+            title={
+              hit.source.resourceTitle
+                ? `${hit.source.resourceTitle} · ${hit.source.locator}`
+                : hit.source.locator || "定位到资料依据"
+            }
+            onClick={() => onLocate(hit.source.locator, hit.source.resourceId)}
           >
             依据 {hit.index + 1}
+            {hit.source.resourceTitle
+              ? ` · ${hit.source.resourceTitle.slice(0, 12)}`
+              : ""}
           </button>,
         );
       } else {
@@ -94,14 +111,14 @@ function renderInline(
   return nodes;
 }
 
-function AssistantMarkdown({
+export function AssistantMarkdown({
   content,
   sources,
   onLocate,
 }: {
   content: string;
   sources?: Source[];
-  onLocate: (locator: string) => void;
+  onLocate: (locator: string, resourceId?: string) => void;
 }) {
   const sourceMap = new Map(
     (sources ?? []).map((source, index) => [source.id, { index, source }]),

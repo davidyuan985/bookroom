@@ -10,13 +10,89 @@ import {
   Plus,
   Moon,
   Sun,
+  Sparkles,
 } from "lucide-react";
 import type { PDFDocumentProxy } from "pdfjs-dist";
 import { useApi, mutate } from "@/lib/api";
 import { Resource, Progress } from "@/lib/models";
 import { ErrorBox, Loading } from "./ui";
-import { ResourceAssistant } from "./assistant";
 import { DOCXReader, ImageReader } from "./document-readers";
+
+export function DocumentPreview({
+  resource: r,
+  initial,
+  onProgress,
+  font = 18,
+  dark = false,
+  jumpTrigger,
+}: {
+  resource: Resource;
+  initial: Progress | null;
+  onProgress: (p: Progress) => void;
+  font?: number;
+  dark?: boolean;
+  jumpTrigger?: { page: number; seq: number } | null;
+}) {
+  if (r.format === "pdf") {
+    return (
+      <PDFReader
+        id={r.id}
+        initial={initial}
+        onProgress={onProgress}
+        jumpTrigger={jumpTrigger}
+      />
+    );
+  }
+  if (r.format === "epub") {
+    return (
+      <EPUBReader
+        id={r.id}
+        initial={initial}
+        onProgress={onProgress}
+        font={font}
+        dark={dark}
+      />
+    );
+  }
+  if (r.format === "txt") {
+    return (
+      <TXTReader
+        id={r.id}
+        initial={initial}
+        onProgress={onProgress}
+        font={font}
+      />
+    );
+  }
+  if (r.format === "docx") {
+    return (
+      <DOCXReader
+        resource={r}
+        initial={initial}
+        onProgress={onProgress}
+        font={font}
+      />
+    );
+  }
+  if (["jpg", "png", "webp"].includes(r.format)) {
+    return (
+      <ImageReader resource={r} initial={initial} onProgress={onProgress} />
+    );
+  }
+  return (
+    <div className="download-only-card">
+      <p className="muted">
+        {r.format === "mp3"
+          ? "为节省服务器带宽与流量，听力音频仅提供原文件下载，不提供在线播放。"
+          : "此格式暂不支持在线预览，请下载原文件后使用本地应用打开。"}
+      </p>
+      <a className="button" href={`/api/files/${r.id}?download=1`}>
+        <Download size={16} />
+        下载原文件（{r.format.toUpperCase()}）
+      </a>
+    </div>
+  );
+}
 
 export function ReaderPage({ id }: { id: string }) {
   const resource = useApi<Resource>(`/resources/${id}`),
@@ -27,7 +103,7 @@ export function ReaderPage({ id }: { id: string }) {
     [dark, setDark] = useState(false),
     [saveStatus, setSaveStatus] = useState(""),
     [saveError, setSaveError] = useState("");
-  const [activeLocator, setActiveLocator] = useState("");
+  const [, setActiveLocator] = useState("");
   const pending = useRef<Progress | null>(null),
     timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const flush = useCallback(async () => {
@@ -85,114 +161,83 @@ export function ReaderPage({ id }: { id: string }) {
   if (progress.error) return <ErrorBox message={progress.error} />;
   const r = resource.data;
   return (
-    <ResourceAssistant id={id} locator={activeLocator}>
-      <div className={`reader ${dark ? "dark-reader" : ""}`}>
-        <div className="reader-toolbar">
-          <Link href={`/resources/${id}`} className="text-button">
-            <ChevronLeft size={17} />
-            返回详情
+    <div className={`reader ${dark ? "dark-reader" : ""}`}>
+      <div className="reader-toolbar">
+        <Link href={`/resources/${id}`} className="text-button">
+          <ChevronLeft size={17} />
+          返回详情
+        </Link>
+        <span className="reader-title">{r.title}</span>
+        <div>
+          <Link
+            href={`/notebook?${new URLSearchParams({
+              ...(r.courseId ? { courseId: r.courseId } : {}),
+              resourceId: r.id,
+            }).toString()}`}
+            className="button secondary small"
+          >
+            <Sparkles size={15} />
+            Notebook 伴读
           </Link>
-          <span className="reader-title">{r.title}</span>
-          <div>
-            <button
-              className="icon-button"
-              aria-label="减小字号"
-              onClick={() => setFont(Math.max(14, font - 2))}
-            >
-              <Minus size={17} />
-            </button>
-            <span className="font-size">{font}</span>
-            <button
-              className="icon-button"
-              aria-label="增大字号"
-              onClick={() => setFont(Math.min(30, font + 2))}
-            >
-              <Plus size={17} />
-            </button>
-            <button
-              className="icon-button"
-              aria-label={dark ? "切换日间阅读" : "切换夜间阅读"}
-              onClick={() => setDark(!dark)}
-            >
-              {dark ? <Sun size={17} /> : <Moon size={17} />}
-            </button>
-            <a
-              className="icon-button"
-              aria-label="下载文件"
-              href={`/api/files/${id}?download=1`}
-            >
-              <Download size={17} />
-            </a>
-          </div>
+          <button
+            className="icon-button"
+            aria-label="减小字号"
+            onClick={() => setFont(Math.max(14, font - 2))}
+          >
+            <Minus size={17} />
+          </button>
+          <span className="font-size">{font}</span>
+          <button
+            className="icon-button"
+            aria-label="增大字号"
+            onClick={() => setFont(Math.min(30, font + 2))}
+          >
+            <Plus size={17} />
+          </button>
+          <button
+            className="icon-button"
+            aria-label={dark ? "切换日间阅读" : "切换夜间阅读"}
+            onClick={() => setDark(!dark)}
+          >
+            {dark ? <Sun size={17} /> : <Moon size={17} />}
+          </button>
+          <a
+            className="icon-button"
+            aria-label="下载文件"
+            href={`/api/files/${id}?download=1`}
+          >
+            <Download size={17} />
+          </a>
         </div>
-        <div className="reader-save-state">
-          <BookOpen size={12} />
-          {saveStatus || "安静读一会儿。"}
-          {saveError && (
-            <button className="text-button" onClick={() => flush()}>
-              重试保存
-            </button>
-          )}
-        </div>
-        <ErrorBox message={saveError} />
-        {r.format === "pdf" ? (
-          <PDFReader
-            id={id}
-            initial={progress.data?.progress || null}
-            onProgress={save}
-          />
-        ) : r.format === "epub" ? (
-          <EPUBReader
-            id={id}
-            initial={progress.data?.progress || null}
-            onProgress={save}
-            font={font}
-            dark={dark}
-          />
-        ) : r.format === "txt" ? (
-          <TXTReader
-            id={id}
-            initial={progress.data?.progress || null}
-            onProgress={save}
-            font={font}
-          />
-        ) : r.format === "docx" ? (
-          <DOCXReader
-            resource={r}
-            initial={progress.data?.progress || null}
-            onProgress={save}
-            font={font}
-          />
-        ) : ["jpg", "png", "webp"].includes(r.format) ? (
-          <ImageReader
-            resource={r}
-            initial={progress.data?.progress || null}
-            onProgress={save}
-          />
-        ) : (
-          <div className="download-only-card">
-            <p className="muted">
-              {r.format === "mp3"
-                ? "为节省服务器带宽与流量，听力音频仅提供原文件下载，不提供在线播放。"
-                : "此格式暂不支持在线预览，请下载原文件后使用本地应用打开。"}
-            </p>
-            <a className="button" href={`/api/files/${id}?download=1`}>
-              <Download size={16} />
-              下载原文件（{r.format.toUpperCase()}）
-            </a>
-          </div>
+      </div>
+      <div className="reader-save-state">
+        <BookOpen size={12} />
+        {saveStatus || "安静读一会儿。"}
+        {saveError && (
+          <button className="text-button" onClick={() => flush()}>
+            重试保存
+          </button>
         )}
       </div>
-    </ResourceAssistant>
+      <ErrorBox message={saveError} />
+      <DocumentPreview
+        resource={r}
+        initial={progress.data?.progress || null}
+        onProgress={save}
+        font={font}
+        dark={dark}
+      />
+    </div>
   );
 }
 type ReaderProps = {
   id: string;
   initial: Progress | null;
   onProgress: (p: Progress) => void;
+  jumpTrigger?: { page: number; seq: number } | null;
 };
 
-function PDFReader({ id, initial, onProgress }: ReaderProps) {
+function PDFReader({ id, initial, onProgress, jumpTrigger }: ReaderProps) {
   const [doc, setDoc] = useState<PDFDocumentProxy | null>(null),
     [page, setPage] = useState(Number(initial?.position) || 1),
     [error, setError] = useState(""),
@@ -200,6 +245,16 @@ function PDFReader({ id, initial, onProgress }: ReaderProps) {
     [rendering, setRendering] = useState(false);
   const canvas = useRef<HTMLCanvasElement>(null),
     container = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (
+      doc &&
+      jumpTrigger &&
+      jumpTrigger.page >= 1 &&
+      jumpTrigger.page <= doc.numPages
+    ) {
+      setPage(jumpTrigger.page);
+    }
+  }, [doc, jumpTrigger]);
   useEffect(() => {
     const jump = (e: Event) => {
       const n = Number(/\d+/.exec((e as CustomEvent).detail.locator)?.[0]);

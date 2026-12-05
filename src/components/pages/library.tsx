@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   BookOpen,
   CalendarDays,
@@ -13,6 +13,7 @@ import {
   MessageCircle,
   ArrowUpRight,
   Compass,
+  Clock,
 } from "lucide-react";
 import { useApi, mutate, refresh } from "@/lib/api";
 import {
@@ -22,6 +23,7 @@ import {
   Topic,
   Quote,
   CheckIn,
+  RecentReadingItem,
   kinds,
   dateText,
   materialTypes,
@@ -61,15 +63,72 @@ type QuoteTodayResponse = {
   fortune: DailyFortune | null;
   quote: Quote | null;
 };
+type ViewSize = "compact" | "normal" | "large";
+
+function useViewSize() {
+  const [viewSize, setViewSize] = useState<ViewSize>("normal");
+  useEffect(() => {
+    try {
+      const saved = localStorage.getItem("bookroom-view-size");
+      if (saved === "compact" || saved === "normal" || saved === "large") {
+        setViewSize(saved);
+      }
+    } catch {
+      // ignore
+    }
+  }, []);
+  function updateViewSize(next: ViewSize) {
+    setViewSize(next);
+    try {
+      localStorage.setItem("bookroom-view-size", next);
+    } catch {
+      // ignore
+    }
+  }
+  return [viewSize, updateViewSize] as const;
+}
+
+function ViewSizeSwitch({
+  value,
+  onChange,
+}: {
+  value: ViewSize;
+  onChange: (next: ViewSize) => void;
+}) {
+  return (
+    <div className="view-size-switch" role="group" aria-label="视图大小">
+      {(
+        [
+          ["compact", "紧凑"],
+          ["normal", "标准"],
+          ["large", "宽大"],
+        ] as const
+      ).map(([key, label]) => (
+        <button
+          key={key}
+          type="button"
+          className={value === key ? "selected" : ""}
+          onClick={() => onChange(key)}
+        >
+          {label}
+        </button>
+      ))}
+    </div>
+  );
+}
 
 export function Dashboard({ user }: { user: User }) {
   const [following, setFollowing] = useState(false);
   const [quoteOpened, setQuoteOpened] = useState(false);
   const [signing, setSigning] = useState(false);
   const [signError, setSignError] = useState("");
+  const [courseBusyId, setCourseBusyId] = useState("");
+  const [viewSize, setViewSize] = useViewSize();
   const resources = useApi<{ items: Resource[] }>(
       `/resources?kind=COURSE&limit=6${following ? "&following=1" : ""}`,
     ),
+    recommended = useApi<{ items: Resource[] }>("/resources/recommended?limit=6"),
+    recentReading = useApi<{ items: RecentReadingItem[] }>("/me/recent-reading"),
     topics = useApi<{ items: Topic[] }>("/topics?limit=3"),
     quote = useApi<QuoteTodayResponse>("/quotes/today"),
     courses = useApi<{ items: Course[] }>("/courses?limit=50"),
@@ -154,16 +213,46 @@ export function Dashboard({ user }: { user: User }) {
             <span>校内同学互助</span>
           </div>
         </div>
-        <div className="guide-banner-cta">
-          <Link href="/guide" className="button">
-            查看发布页与使用指南
-            <ArrowUpRight size={16} />
-          </Link>
-          <Link href="/materials" className="guide-banner-sublink">
-            直接浏览课程资料
-          </Link>
-        </div>
+          <div className="guide-banner-cta">
+            <Link href="/guide" className="button">
+              查看发布页与使用指南
+              <ArrowUpRight size={16} />
+            </Link>
+            <Link href="/notebook" className="guide-banner-sublink">
+              打开 Notebook 伴读工作台
+            </Link>
+          </div>
       </section>
+      {Boolean(recentReading.data?.items.length) && (
+        <section className="recent-reading-strip" aria-label="继续上次阅读">
+          <div className="section-title">
+            <h2>
+              继续上次阅读
+              <span className="tiny-label">RESUME READING</span>
+            </h2>
+            <Link href="/me">阅读记录</Link>
+          </div>
+          <div className="recent-reading-cards">
+            {recentReading.data!.items.map((item) => (
+              <Link
+                key={item.resource.id}
+                href={`/resources/${item.resource.id}/read`}
+                className="recent-reading-card"
+              >
+                <div className="recent-reading-top">
+                  <Clock size={14} />
+                  <span>{item.resource.course?.name || kinds[item.resource.kind]}</span>
+                  <strong>{Math.round(item.percentage)}%</strong>
+                </div>
+                <h3>{item.resource.title}</h3>
+                <div className="recent-progress-track">
+                  <span style={{ width: `${Math.min(100, Math.max(4, item.percentage))}%` }} />
+                </div>
+              </Link>
+            ))}
+          </div>
+        </section>
+      )}
       <div className="dashboard-columns">
         <div className="dashboard-primary">
           <section className="quote-panel fortune-panel">
@@ -271,7 +360,10 @@ export function Dashboard({ user }: { user: User }) {
                 课程资料，有了新分享
                 <span className="tiny-label">RECENTLY SHARED</span>
               </h2>
-              <Link href="/library">浏览书架</Link>
+              <div className="section-title-right">
+                <ViewSizeSwitch value={viewSize} onChange={setViewSize} />
+                <Link href="/library">浏览书架</Link>
+              </div>
             </div>
             <div className="tabs compact">
               <button
@@ -291,7 +383,7 @@ export function Dashboard({ user }: { user: User }) {
             {resources.loading && !resources.data ? (
               <Loading />
             ) : resources.data?.items.length ? (
-              <div className="resource-grid dashboard-books">
+              <div className={`resource-grid dashboard-books view-${viewSize}`}>
                 {resources.data.items.slice(0, 6).map((r) => (
                   <ResourceCard key={r.id} resource={r} />
                 ))}
@@ -312,6 +404,22 @@ export function Dashboard({ user }: { user: User }) {
               </Empty>
             )}
           </section>
+          {Boolean(recommended.data?.items.length) && (
+            <section>
+              <div className="section-title">
+                <h2>
+                  为你推荐
+                  <span className="tiny-label">FOR YOU</span>
+                </h2>
+                <Link href="/materials">更多推荐</Link>
+              </div>
+              <div className={`resource-grid dashboard-books view-${viewSize}`}>
+                {recommended.data!.items.slice(0, 6).map((r) => (
+                  <ResourceCard key={r.id} resource={r} />
+                ))}
+              </div>
+            </section>
+          )}
           <section>
             <SectionTitle title="同学们正在聊" href="/topics" />
             <ErrorBox message={topics.error} />
@@ -335,7 +443,7 @@ export function Dashboard({ user }: { user: User }) {
               <SectionTitle title={s.title} href={s.href} />
               <ErrorBox message={s.list.error} />
               {s.list.data?.items.length ? (
-                <div className="resource-grid dashboard-books">
+                <div className={`resource-grid dashboard-books view-${viewSize}`}>
                   {s.list.data.items.map((r) => (
                     <ResourceCard key={r.id} resource={r} />
                   ))}
@@ -370,31 +478,71 @@ export function Dashboard({ user }: { user: User }) {
             </Link>
           </section>
           <section className="side-card">
-            <SectionTitle title="共同的课程" href="/courses" link="全部" />
+            <SectionTitle title="我的课程清单" href="/courses" link="全部" />
             <ErrorBox message={courses.error} />
             {courses.data?.items.length ? (
-              <div className="course-shortcuts">
-                {courses.data.items
-                  .filter((c) => !c.parentId)
-                  .slice(0, 5)
-                  .map((c) => (
-                    <Link key={c.id} href={`/courses/${c.id}`}>
-                      <span className="course-symbol">
-                        <CourseIcon iconKey={c.iconKey} size={16} />
-                      </span>
-                      <span>
-                        {c.name}
-                        <small>
-                          {c.resourceCount} 份资料
-                          {c.children?.length
-                            ? ` · ${c.children.length} 个分科`
-                            : ""}
-                        </small>
-                      </span>
-                      <ArrowUpRight size={14} />
-                    </Link>
-                  ))}
-              </div>
+              <>
+                <div className="course-group-label">我关注的课程</div>
+                {courses.data.items.some((c) => c.followed) ? (
+                  <div className="course-shortcuts">
+                    {courses.data.items
+                      .filter((c) => c.followed)
+                      .slice(0, 6)
+                      .map((c) => (
+                        <Link key={c.id} href={`/courses/${c.id}`}>
+                          <span className="course-symbol">
+                            <CourseIcon iconKey={c.iconKey} size={16} />
+                          </span>
+                          <span>
+                            {c.name}
+                            <small>{c.resourceCount} 份资料</small>
+                          </span>
+                          <ArrowUpRight size={14} />
+                        </Link>
+                      ))}
+                  </div>
+                ) : (
+                  <p className="muted course-empty-hint">
+                    尚未关注课程，可从下方一键加入关注。
+                  </p>
+                )}
+                <div className="course-group-label unfollowed">未关注的课程</div>
+                <div className="course-shortcuts">
+                  {courses.data.items
+                    .filter((c) => !c.followed && !c.parentId)
+                    .slice(0, 5)
+                    .map((c) => (
+                      <div key={c.id} className="course-shortcut-row">
+                        <Link href={`/courses/${c.id}`}>
+                          <span className="course-symbol">
+                            <CourseIcon iconKey={c.iconKey} size={16} />
+                          </span>
+                          <span>
+                            {c.name}
+                            <small>{c.resourceCount} 份资料</small>
+                          </span>
+                        </Link>
+                        <button
+                          type="button"
+                          className="button secondary small"
+                          disabled={courseBusyId === c.id}
+                          onClick={async () => {
+                            setCourseBusyId(c.id);
+                            try {
+                              await mutate(`/courses/${c.id}/follow`);
+                              refresh();
+                            } finally {
+                              setCourseBusyId("");
+                            }
+                          }}
+                        >
+                          <Plus size={13} />
+                          关注
+                        </button>
+                      </div>
+                    ))}
+                </div>
+              </>
             ) : (
               <Link className="text-button" href="/courses">
                 创建我们共同的科目
@@ -436,7 +584,8 @@ export function Dashboard({ user }: { user: User }) {
 
 export function LibraryPage({ shelf }: { shelf?: string }) {
   const params = useSearchParams();
-  const [q, setQ] = useState(""),
+  const [viewSize, setViewSize] = useViewSize();
+  const [q, setQ] = useState(params.get("q") || ""),
     [kind, setKind] = useState(shelf || ""),
     [courseId, setCourseId] = useState(params.get("courseId") || ""),
     [bookmarked, setBookmarked] = useState(params.get("bookmarked") === "1"),
@@ -448,6 +597,10 @@ export function LibraryPage({ shelf }: { shelf?: string }) {
     [year, setYear] = useState(""),
     [answers, setAnswers] = useState(""),
     [page, setPage] = useState(1);
+  useEffect(() => {
+    const paramQ = params.get("q");
+    if (paramQ !== null) setQ(paramQ);
+  }, [params]);
   const courses = useApi<{ items: Course[] }>("/courses?limit=50");
   const query = new URLSearchParams({ page: String(page), pageSize: "24" });
   for (const [k, v] of Object.entries({
@@ -638,16 +791,19 @@ export function LibraryPage({ shelf }: { shelf?: string }) {
               找到 {resources.data.total ?? resources.data.items.length} 份内容 ·
               按最新分享排序
             </p>
-            <BatchDownloadBar
-              items={resources.data.items}
-              selectMode={batch.selectMode}
-              selectedIds={batch.selectedIds}
-              onToggleMode={batch.toggleMode}
-              onSelectPage={batch.selectPage}
-              onClear={batch.clearSelection}
-            />
+            <div className="library-result-controls">
+              <ViewSizeSwitch value={viewSize} onChange={setViewSize} />
+              <BatchDownloadBar
+                items={resources.data.items}
+                selectMode={batch.selectMode}
+                selectedIds={batch.selectedIds}
+                onToggleMode={batch.toggleMode}
+                onSelectPage={batch.selectPage}
+                onClear={batch.clearSelection}
+              />
+            </div>
           </div>
-          <div className="resource-grid library-grid">
+          <div className={`resource-grid library-grid view-${viewSize}`}>
             {resources.data.items.map((r) => (
               <ResourceCard
                 key={r.id}

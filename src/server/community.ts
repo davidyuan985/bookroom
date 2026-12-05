@@ -4,9 +4,17 @@ import { db, type Tx, writeTransaction } from "./db";
 import type { Member } from "./auth";
 import { body, id, json, limit, textField } from "./http";
 import { fail, missing } from "./errors";
-import { courseBrief } from "./library";
 import { commentDto, commentPage, commentSelect } from "./comment-page";
+import {
+  audienceIdsSchema,
+  canAccessScopedItem,
+  canManageScopedItem,
+  type ScopedAccessItem,
+  visibilitySchema,
+  visibilityToDto,
+} from "./visibility";
 
+const courseBrief = { select: { id: true, name: true } } as const;
 const author = {
   select: { id: true, username: true, nickname: true },
 } as const;
@@ -20,6 +28,8 @@ const topicSelect = {
   courseId: true,
   course: courseBrief,
   resolved: true,
+  visibility: true,
+  audienceIds: true,
   createdAt: true,
   author,
   _count: { select: { comments: { where: { deleted: false } } } },
@@ -28,7 +38,11 @@ function topicDto({
   _count,
   ...topic
 }: Prisma.TopicGetPayload<{ select: typeof topicSelect }>) {
-  return { ...topic, commentCount: _count.comments };
+  return {
+    ...topic,
+    ...visibilityToDto(topic),
+    commentCount: _count.comments,
+  };
 }
 const targetSchema = z.object({
   targetType: z.enum(["RESOURCE", "TOPIC"]),
@@ -40,20 +54,20 @@ function relation(target: Target) {
     ? { topicId: target.targetId }
     : { resourceId: target.targetId };
 }
-async function targetOwner(tx: Tx, target: Target) {
+async function targetOwner(tx: Tx, target: Target, user: Member) {
   if (target.targetType === "TOPIC") {
     const topic = await tx.topic.findFirst({
       where: { id: target.targetId, hidden: false },
-      select: { authorId: true },
+      select: { authorId: true, visibility: true, audienceIds: true },
     });
-    if (!topic) missing();
+    if (!topic || !canAccessScopedItem(topic, user)) missing();
     return topic.authorId;
   }
   const resource = await tx.resource.findFirst({
     where: { id: target.targetId, status: "PUBLISHED" },
-    select: { uploadedById: true },
+    select: { uploadedById: true, visibility: true, audienceIds: true },
   });
-  if (!resource) missing();
+  if (!resource || !canAccessScopedItem(resource, user)) missing();
   return resource.uploadedById;
 }
 export async function notify(
@@ -64,7 +78,9 @@ export async function notify(
   message: string,
   recipients: string[],
   courseId?: string | null,
+  scope?: ScopedAccessItem,
 ) {
+  if (scope?.visibility === "PRIVATE") return;
   const names = [
     ...new Set(
       Array.from(
@@ -80,11 +96,14 @@ export async function notify(
   if (courseId) conditions.push({ follows: { some: { courseId } } });
   const users = await tx.user.findMany({
     where: { disabled: false, id: { not: user.id }, OR: conditions },
-    select: { id: true },
+    select: { id: true, role: true },
   });
-  if (users.length)
+  const allowedUsers = scope
+    ? users.filter((recipient) => canAccessScopedItem(scope, recipient))
+    : users;
+  if (allowedUsers.length)
     await tx.notification.createMany({
-      data: users.map((recipient) => ({
+      data: allowedUsers.map((recipient) => ({
         userId: recipient.id,
         text: user.nickname + message,
         href,
@@ -112,6 +131,25 @@ export async function community(
       const contains = { contains: q };
       const where: Prisma.TopicWhereInput = { hidden: false, courseId };
       if (q) where.OR = [{ title: contains }, { content: contains }];
+      if (user.role !== "ADMIN") {
+        const scoped = await db.topic.findMany({
+          where: {
+            hidden: false,
+            visibility: { not: "MEMBERS" },
+            authorId: { not: user.id },
+          },
+          select: {
+            id: true,
+            authorId: true,
+            visibility: true,
+            audienceIds: true,
+          },
+        });
+        const excludedIds = scoped
+          .filter((t) => !canAccessScopedItem(t, user))
+          .map((t) => t.id);
+        if (excludedIds.length) where.id = { notIn: excludedIds };
+      }
       return json({
         items: (
           await db.topic.findMany({
@@ -128,7 +166,18 @@ export async function community(
         where: { id: key, hidden: false },
         select: topicSelect,
       });
-      if (!topic) missing();
+      if (
+        !topic ||
+        !canAccessScopedItem(
+          {
+            authorId: topic.author.id,
+            visibility: topic.visibility,
+            audienceIds: topic.audienceIds,
+          },
+          user,
+        )
+      )
+        missing();
       return json(topicDto(topic));
     }
     case "POST /topics": {
@@ -142,6 +191,8 @@ export async function community(
             courseId: id.nullish(),
             requestedType: z.string().max(100).optional(),
             term: z.string().max(100).optional(),
+            visibility: visibilitySchema.optional(),
+            audienceIds: audienceIdsSchema.optional(),
           })
           .strict(),
       );
@@ -150,7 +201,12 @@ export async function community(
       return json(
         await writeTransaction(async (tx) => {
           const topic = await tx.topic.create({
-            data: { ...data, authorId: user.id },
+            data: {
+              ...data,
+              visibility: data.visibility ?? "MEMBERS",
+              audienceIds: data.audienceIds ?? [],
+              authorId: user.id,
+            },
             select: topicSelect,
           });
           await notify(
@@ -161,6 +217,11 @@ export async function community(
             "发布了与你有关的新讨论",
             [],
             data.courseId,
+            {
+              authorId: user.id,
+              visibility: topic.visibility,
+              audienceIds: topic.audienceIds,
+            },
           );
           return topicDto(topic);
         }),
@@ -174,6 +235,8 @@ export async function community(
             resolved: z.boolean().optional(),
             title: textField(200).optional(),
             content: textField(20000).optional(),
+            visibility: visibilitySchema.optional(),
+            audienceIds: audienceIdsSchema.optional(),
           })
           .strict(),
       );
@@ -182,7 +245,7 @@ export async function community(
         select: { authorId: true },
       });
       if (!topic) missing();
-      if (user.role !== "ADMIN" && topic.authorId !== user.id)
+      if (!canManageScopedItem({ authorId: topic.authorId }, user))
         fail(403, "仅作者或管理员可修改讨论");
       return json(
         topicDto(
@@ -194,11 +257,25 @@ export async function community(
         ),
       );
     }
+    case "DELETE /topics/:id": {
+      const topic = await db.topic.findFirst({
+        where: { id: key, hidden: false },
+        select: { authorId: true },
+      });
+      if (!topic) missing();
+      if (!canManageScopedItem({ authorId: topic.authorId }, user))
+        fail(403, "仅作者或管理员可删除讨论");
+      await db.topic.update({
+        where: { id: key },
+        data: { hidden: true },
+      });
+      return json({ ok: true });
+    }
     case "GET /comments": {
       const target = targetSchema.parse(Object.fromEntries(url.searchParams));
       return json(
         await writeTransaction(async (tx) => {
-          await targetOwner(tx, target);
+          await targetOwner(tx, target, user);
           return commentPage(tx, relation(target), url);
         }, {}),
       );
@@ -216,16 +293,35 @@ export async function community(
       );
       return json(
         await writeTransaction(async (tx) => {
-          const owner = await targetOwner(tx, data);
+          const owner = await targetOwner(tx, data, user);
           const where = relation(data);
-          if (
-            data.attachedResourceId &&
-            !(await tx.resource.findFirst({
+          let targetScope: ScopedAccessItem | undefined;
+          if (data.targetType === "TOPIC") {
+            const t = await tx.topic.findUnique({
+              where: { id: data.targetId },
+              select: { authorId: true, visibility: true, audienceIds: true },
+            });
+            if (t) targetScope = t;
+          } else {
+            const r = await tx.resource.findUnique({
+              where: { id: data.targetId },
+              select: { uploadedById: true, visibility: true, audienceIds: true },
+            });
+            if (r) targetScope = r;
+          }
+          if (data.attachedResourceId) {
+            const attached = await tx.resource.findFirst({
               where: { id: data.attachedResourceId, status: "PUBLISHED" },
-              select: { id: true },
-            }))
-          )
-            fail(400, "只能附上已发布资料");
+              select: {
+                id: true,
+                uploadedById: true,
+                visibility: true,
+                audienceIds: true,
+              },
+            });
+            if (!attached || !canAccessScopedItem(attached, user))
+              fail(400, "只能附上已发布资料");
+          }
           const recipients = [owner];
           let parentId = data.parentId;
           if (data.parentId) {
@@ -264,6 +360,8 @@ export async function community(
             href,
             "发表了与你有关的评论",
             recipients,
+            undefined,
+            targetScope,
           );
           return commentDto(comment);
         }),
@@ -281,6 +379,7 @@ export async function community(
           comment.topicId
             ? { targetType: "TOPIC", targetId: comment.topicId }
             : { targetType: "RESOURCE", targetId: comment.resourceId! },
+          user,
         );
         if (comment.authorId !== user.id) fail(403, "仅作者或管理员可删除评论");
       }
@@ -322,12 +421,17 @@ export async function community(
             c.topicId
               ? { targetType: "TOPIC", targetId: c.topicId }
               : { targetType: "RESOURCE", targetId: c.resourceId! },
+            user,
           );
         } else
-          await targetOwner(tx, {
-            targetId: data.targetId,
-            targetType: data.targetType,
-          });
+          await targetOwner(
+            tx,
+            {
+              targetId: data.targetId,
+              targetType: data.targetType,
+            },
+            user,
+          );
         await tx.report.create({ data: { ...data, userId: user.id } });
       });
       return json({ ok: true });

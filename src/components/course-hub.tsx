@@ -119,11 +119,30 @@ export function CourseHubPage({ id, user }: { id: string; user: User }) {
         </Link>
         <Link
           className="button secondary"
+          href={`/notebook?courseId=${id}`}
+        >
+          Notebook 伴读
+        </Link>
+        <button
+          type="button"
+          className="button secondary"
+          onClick={() => (openPack ? setOpenPack(false) : edit(null))}
+        >
+          <Plus size={16} />
+          整理复习资料包（Pack）
+        </button>
+        <Link
+          className="button secondary"
           href={`/publish?category=MATERIAL_REQUEST&courseId=${id}`}
         >
           <MessageCircle size={16} />
           求一份资料
         </Link>
+        {user.role === "ADMIN" && (
+          <a className="button secondary" href="#course-admin-settings">
+            科目设置与别名
+          </a>
+        )}
         <button
           className="button secondary"
           disabled={busy}
@@ -482,7 +501,7 @@ export function CourseHubPage({ id, user }: { id: string; user: User }) {
         </div>
       </section>
       {user.role === "ADMIN" && (
-        <details className="panel alias-editor">
+        <details id="course-admin-settings" className="panel alias-editor">
           <summary>维护科目简称和别名</summary>
           <p className="muted">
             当前别名：{c.aliases?.join("、") || "无"}。填写新列表将替换原列表。

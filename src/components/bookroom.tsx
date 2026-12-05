@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import {
   BookOpen,
   LayoutGrid,
@@ -16,6 +16,10 @@ import {
   Leaf,
   Search,
   Compass,
+  Sparkles,
+  HelpCircle,
+  Moon,
+  Sun,
 } from "lucide-react";
 import { clearApiCache, mutate, refresh, useApi } from "@/lib/api";
 import { User, Notice } from "@/lib/models";
@@ -31,6 +35,8 @@ import {
   CheckinsPage,
   ProfilePage,
   GuidePage,
+  NotebookPage,
+  QAPage,
 } from "./pages";
 import { AdminPage } from "./admin";
 import { ReaderPage } from "./reader";
@@ -43,17 +49,54 @@ const navigation = [
   { href: "/books", label: "书籍与文章", icon: BookOpen },
   { href: "/general", label: "通用资源", icon: Library },
   { href: "/courses", label: "科目与复习", icon: BookOpen },
+  { href: "/notebook", label: "Notebook 伴读", icon: Sparkles },
   { href: "/topics", label: "交流广场", icon: MessagesSquare },
   { href: "/checkins", label: "成长记录", icon: CalendarDays },
   { href: "/guide", label: "发布与指南", icon: Compass },
+  { href: "/qa", label: "常见问题 Q&A", icon: HelpCircle },
 ];
 export function Bookroom() {
   const me = useApi<{ user: User }>("/me"),
     path = usePathname(),
     router = useRouter();
   const [noticeOpen, setNoticeOpen] = useState(false),
-    [logoutError, setLogoutError] = useState("");
+    [logoutError, setLogoutError] = useState(""),
+    [quickQuery, setQuickQuery] = useState(""),
+    [theme, setTheme] = useState<"light" | "dark">("light");
   const user = me.data?.user;
+
+  useEffect(() => {
+    try {
+      const saved = localStorage.getItem("bookroom-theme");
+      const preferred =
+        saved === "dark" || saved === "light"
+          ? saved
+          : window.matchMedia?.("(prefers-color-scheme: dark)").matches
+            ? "dark"
+            : "light";
+      setTheme(preferred);
+      document.documentElement.dataset.theme = preferred;
+    } catch {
+      // ignore storage errors
+    }
+  }, []);
+
+  function toggleTheme() {
+    const next = theme === "dark" ? "light" : "dark";
+    setTheme(next);
+    document.documentElement.dataset.theme = next;
+    try {
+      localStorage.setItem("bookroom-theme", next);
+    } catch {
+      // ignore storage errors
+    }
+  }
+
+  useEffect(() => {
+    if (user && !user.guideSeenAt && path !== "/guide" && path !== "/qa") {
+      router.replace("/guide");
+    }
+  }, [user, path, router]);
   const notices = useApi<{ items: Notice[] }>(user ? "/notifications" : null);
   const aiStatus = useApi<{ memberUploads?: boolean }>(
     user ? "/ai/status" : null,
@@ -110,7 +153,10 @@ export function Bookroom() {
   else if (path === "/publish") content = <PublishPage />;
   else if (path === "/checkins") content = <CheckinsPage user={user} />;
   else if (path === "/me") content = <ProfilePage user={user} />;
-  else if (path === "/guide") content = <GuidePage />;
+  else if (path === "/guide")
+    content = <GuidePage user={user} onSeen={() => me.reload()} />;
+  else if (path === "/notebook") content = <NotebookPage />;
+  else if (path === "/qa") content = <QAPage />;
   else if (path === "/admin")
     content =
       user.role === "ADMIN" ? (
@@ -222,13 +268,34 @@ export function Bookroom() {
             我们的书房 <span>/</span> <strong>{active}</strong>
           </span>
           <div className="topbar-actions">
-            <Link
-              className="icon-button search-shortcut"
-              href="/library"
-              aria-label="搜索资料"
+            <form
+              className="topbar-search"
+              onSubmit={(e) => {
+                e.preventDefault();
+                const q = quickQuery.trim();
+                router.push(
+                  q ? `/materials?q=${encodeURIComponent(q)}` : "/library",
+                );
+              }}
             >
-              <Search size={18} />
-            </Link>
+              <Search size={15} />
+              <input
+                type="search"
+                value={quickQuery}
+                onChange={(e) => setQuickQuery(e.target.value)}
+                placeholder="搜课程、资料、年份…"
+                aria-label="全局快速搜索"
+              />
+            </form>
+            <button
+              type="button"
+              className="icon-button theme-toggle"
+              aria-label={theme === "dark" ? "切换到日间模式" : "切换到夜间模式"}
+              title={theme === "dark" ? "切换到日间模式" : "切换到夜间模式"}
+              onClick={toggleTheme}
+            >
+              {theme === "dark" ? <Sun size={18} /> : <Moon size={18} />}
+            </button>
             <span className="today-date">
               {new Date().toLocaleDateString("zh-CN", {
                 timeZone: "Asia/Shanghai",
@@ -322,7 +389,7 @@ export function Bookroom() {
         {[
           { href: "/", label: "今日", icon: LayoutGrid },
           { href: "/library", label: "书架", icon: Library },
-          { href: "/publish", label: "发布", icon: Plus },
+          { href: "/notebook", label: "伴读", icon: Sparkles },
           { href: "/topics", label: "交流", icon: MessagesSquare },
           { href: "/me", label: "我的", icon: UserRound },
         ].map(({ href, label, icon: Icon }) => (

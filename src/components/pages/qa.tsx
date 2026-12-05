@@ -1,0 +1,108 @@
+"use client";
+import Link from "next/link";
+import {
+  HelpCircle,
+  BookOpen,
+  Sparkles,
+  ShieldCheck,
+  Lock,
+  Moon,
+  MessageSquarePlus,
+  Compass,
+} from "lucide-react";
+import { PageTitle } from "../ui";
+
+const QA_ITEMS = [
+  {
+    icon: BookOpen,
+    tag: "READING & DOWNLOAD",
+    q: "在线阅读打不开、加载慢，或者 MP3 / PPTX 怎么看？",
+    a: "本站对 PDF / EPUB / DOCX / TXT / 图片支持浏览器直接在线阅读，并自动保存页码与百分比进度。十兆以上扫描件或合集推荐直接点击详情页的「下载原文件」；多份资料可在课程页或书架页勾选「批量下载」一键打包成 ZIP。听力 MP3 与 PPTX / XLSX 采用纯原件下载模式，点击下载即可用本地播放器或办公软件流畅使用。",
+  },
+  {
+    icon: Sparkles,
+    tag: "NOTEBOOK WORKSPACE",
+    q: "新版 Notebook 伴读工作台有什么特点？为什么部分资料提示暂不可检索？",
+    a: "「Notebook 伴读」替代了原来的小浮窗智能体：你可以先选定一门科目（严格不跨科目，避免杂糅误答），在左侧勾选 1～10 份含文本来源，同时在中栏实时翻页预览其中一份资料，并在右侧展开联合问答，点击答案里的「依据」可直接跳转到对应来源的页码。只有预提取了文本或可解析文档（PDF 文本层、DOCX、PPTX、EPUB、TXT）支持检索，纯扫描图像 PDF 与音频仍可在中栏预览或下载，暂不参与文本问答。",
+  },
+  {
+    icon: ShieldCheck,
+    tag: "UPLOAD & SECURITY",
+    q: "自己上传资料安全吗？文件类型找不到对应科目怎么办？",
+    a: "允许上传的资料格式（PDF、EPUB、TXT、DOCX、PPTX、XLSX、MP3、JPG/PNG/WEBP）在上库与分片校验阶段都会经过严格的文件头魔数校验、ZIP 容器内嵌脚本检查、SVG 阻断与 SHA-256 一致性检查。在上传页（/uploads）的课程选择旁，现在可以直接点击「+ 新建科目」即时创建一/二级课程，不会清空已经选中的待传文件。",
+  },
+  {
+    icon: Lock,
+    tag: "VISIBILITY & DELETION",
+    q: "话题和上传的资源可以删除吗？「选项 A 私密可见」怎么用？",
+    a: "发布者本人与管理员均可随时删除自己发布的话题（Topic）与资源（Resource）。发帖或发布资源时，你可以按「选项 A」选择 4 档可见范围：全员可见、仅自己与管理员可见、仅指定同学可见（白名单），或对指定同学隐藏（黑名单）；即使拥有直链，无权访问的成员也无法查看详情或下载原件。",
+  },
+  {
+    icon: MessageSquarePlus,
+    tag: "REQUESTS & RECOMMENDATIONS",
+    q: "找不到某门课的历年题怎么办？「为你推荐」是如何计算的？",
+    a: "可以在交流广场发起「求资料」话题并绑定课程，有该资料的同学可以直接点击求资料卡片上的「去上传回应」，上传完成后系统会自动回帖并通知你。主页「为你推荐」会综合你关注的课程、专业方向、收藏与阅读记录构建兴趣画像，优先展示契合且尚未读过的资料。",
+  },
+  {
+    icon: Moon,
+    tag: "THEME & VIEW SIZE",
+    q: "怎么开启夜间护眼模式，或调整主页与书架卡片密度？",
+    a: "点击右上角顶栏的「夜间 / 日间」图标即可全站切换护眼暗色主题并自动记住偏好；在主页与书架右上角可以使用「紧凑 / 标准 / 宽大」三档视图切换，方便在一屏浏览更多资料或沉浸阅读封面简介。",
+  },
+];
+
+export function QAPage() {
+  return (
+    <div className="guide-page">
+      <PageTitle
+        eyebrow="FREQUENTLY ASKED QUESTIONS"
+        title="书房常见问题（Q&A）"
+        description="关于资料下载、Notebook 同屏伴读、私密可见与日常使用的快捷说明。"
+        action={
+          <div className="page-title-actions">
+            <Link href="/guide" className="button secondary">
+              <Compass size={16} />
+              返回发布页指南
+            </Link>
+            <Link href="/notebook" className="button">
+              <Sparkles size={16} />
+              前往 Notebook
+            </Link>
+          </div>
+        }
+      />
+
+      <div className="qa-grid">
+        {QA_ITEMS.map((item, idx) => {
+          const Icon = item.icon;
+          return (
+            <article key={item.tag} className="qa-card">
+              <div className="qa-card-head">
+                <span className="guide-icon-box">
+                  <Icon size={18} />
+                </span>
+                <div>
+                  <span className="guide-pillar-tag">
+                    Q{idx + 1} · {item.tag}
+                  </span>
+                  <h3>{item.q}</h3>
+                </div>
+              </div>
+              <p>{item.a}</p>
+            </article>
+          );
+        })}
+      </div>
+
+      <section className="qa-placeholder">
+        <div className="qa-placeholder-head">
+          <HelpCircle size={18} />
+          <strong>联系管理员 / 社群与更新说明（待正式发布后补充）</strong>
+        </div>
+        <p className="muted">
+          此区块预留用于填写交流群二维码/群号、邀请码获取说明、站点镜像地址或版本更新公告。如有资料纠错或版权下架需求，目前也可直接点击任意资料或话题中的「反馈问题」按钮通知管理员。
+        </p>
+      </section>
+    </div>
+  );
+}

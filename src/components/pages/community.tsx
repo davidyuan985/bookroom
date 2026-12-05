@@ -11,6 +11,8 @@ import {
   Flag,
   CornerDownRight,
   Trash2,
+  Sparkles,
+  Lock,
 } from "lucide-react";
 import { useApi, mutate, refresh } from "@/lib/api";
 import {
@@ -19,12 +21,14 @@ import {
   Topic,
   Comment,
   Course,
+  ScopedVisibility,
   kinds,
   categories,
   dateText,
   sizeText,
   materialTypes,
   answerLabels,
+  visibilityLabels,
 } from "@/lib/models";
 import {
   PageTitle,
@@ -39,7 +43,7 @@ import {
   SearchBox,
 } from "../ui";
 import { FileTypeBadge } from "../file-badge";
-import { ResourceAssistant } from "../assistant";
+import { VisibilityPicker } from "../visibility-picker";
 
 export function ReportButton({ type, id }: { type: string; id: string }) {
   const [reasonCategory, setReasonCategory] = useState("OTHER");
@@ -103,9 +107,15 @@ export function ReportButton({ type, id }: { type: string; id: string }) {
 }
 
 export function ResourcePage({ id, user }: { id: string; user: User }) {
+  const router = useRouter();
   const resource = useApi<Resource>(`/resources/${id}`),
     [error, setError] = useState(""),
-    [busy, setBusy] = useState(false);
+    [busy, setBusy] = useState(false),
+    [editScope, setEditScope] = useState(false),
+    [visState, setVisState] = useState<{
+      visibility: ScopedVisibility;
+      audienceIds: string[];
+    }>({ visibility: "MEMBERS", audienceIds: [] });
   if (resource.loading && !resource.data) return <Loading />;
   if (!resource.data)
     return <ErrorBox message={resource.error || "这份内容暂时无法访问"} />;
@@ -113,81 +123,174 @@ export function ResourcePage({ id, user }: { id: string; user: User }) {
     readable = ["pdf", "epub", "txt", "docx", "jpg", "png", "webp"].includes(
       r.format,
     );
+  const canManage = user.id === r.uploadedBy.id || user.role === "ADMIN";
   return (
     <>
       <Link className="back-link" href="/library">
         书架 / {kinds[r.kind]}
       </Link>
-      <ResourceAssistant id={id}>
-        <section className="resource-detail">
-          <BookCover resource={r} large />
-          <div className="resource-detail-body">
+      <section className="resource-detail">
+        <BookCover resource={r} large />
+        <div className="resource-detail-body">
+          <div className="resource-detail-badges">
             <span className="badge">{r.course?.name || kinds[r.kind]}</span>
-            <h1>{r.title}</h1>
-            <p className="detail-author">{r.author || "作者未注明"}</p>
-            <p className="detail-description">
-              {r.description || "这份内容暂时没有介绍，打开文件看看吧。"}
-            </p>
-            <div className="tag-list">
-              {r.tags.map((tag) => (
-                <span key={tag}>#{tag}</span>
-              ))}
-            </div>
-            <div className="detail-meta">
-              <span className="resource-meta-format">
-                <FileTypeBadge format={r.format} />
-                <span>{sizeText(r.fileSize)}</span>
+            {r.visibility && r.visibility !== "MEMBERS" && (
+              <span className="badge">
+                <Lock size={12} /> {visibilityLabels[r.visibility]}
               </span>
-              <span>
-                {r.uploadedBy.nickname} 分享于 {dateText(r.createdAt)}
-              </span>
+            )}
+          </div>
+          <h1>{r.title}</h1>
+          <p className="detail-author">{r.author || "作者未注明"}</p>
+          <p className="detail-description">
+            {r.description || "这份内容暂时没有介绍，打开文件看看吧。"}
+          </p>
+          <div className="tag-list">
+            {r.tags.map((tag) => (
+              <span key={tag}>#{tag}</span>
+            ))}
+          </div>
+          <div className="detail-meta">
+            <span className="resource-meta-format">
+              <FileTypeBadge format={r.format} />
+              <span>{sizeText(r.fileSize)}</span>
+            </span>
+            <span>
+              {r.uploadedBy.nickname} 分享于 {dateText(r.createdAt)}
+            </span>
+          </div>
+          {r.kind === "COURSE" && (
+            <div className="resource-applicability">
+              <span>{materialTypes[r.materialType || "OTHER"]}</span>
+              {r.term && <span>{r.term}</span>}
+              {r.teacher && <span>{r.teacher}</span>}
+              {r.examYear && <span>{r.examYear} 年</span>}
+              {r.examType && <span>{r.examType}</span>}
+              <span>{answerLabels[r.answerStatus || "UNKNOWN"]}</span>
             </div>
-            {r.kind === "COURSE" && (
-              <div className="resource-applicability">
-                <span>{materialTypes[r.materialType || "OTHER"]}</span>
-                {r.term && <span>{r.term}</span>}
-                {r.teacher && <span>{r.teacher}</span>}
-                {r.examYear && <span>{r.examYear} 年</span>}
-                {r.examType && <span>{r.examType}</span>}
-                <span>{answerLabels[r.answerStatus || "UNKNOWN"]}</span>
-              </div>
+          )}
+          {r.scope && (
+            <p className="detail-description">适用范围：{r.scope}</p>
+          )}
+          {r.usageAdvice && (
+            <p className="detail-description">使用建议：{r.usageAdvice}</p>
+          )}
+          {r.source && <p className="source-note">来源：{r.source}</p>}
+          <div className="detail-actions">
+            {readable && (
+              <Link href={`/resources/${r.id}/read`} className="button">
+                <BookOpen size={17} />
+                开始阅读
+              </Link>
             )}
-            {r.scope && (
-              <p className="detail-description">适用范围：{r.scope}</p>
-            )}
-            {r.usageAdvice && (
-              <p className="detail-description">使用建议：{r.usageAdvice}</p>
-            )}
-            {r.source && <p className="source-note">来源：{r.source}</p>}
-            <div className="detail-actions">
-              {readable && (
-                <Link href={`/resources/${r.id}/read`} className="button">
-                  <BookOpen size={17} />
-                  开始阅读
-                </Link>
-              )}
+            <Link
+              href={`/notebook?${new URLSearchParams({
+                ...(r.courseId ? { courseId: r.courseId } : {}),
+                resourceId: r.id,
+              }).toString()}`}
+              className="button secondary"
+            >
+              <Sparkles size={16} />
+              在 Notebook 中伴读
+            </Link>
+            <a
+              className="button secondary"
+              href={`/api/files/${id}?download=1`}
+            >
+              <Download size={16} />
+              下载文件
+            </a>
+            {(r.assets?.length || 0) > 1 && (
               <a
                 className="button secondary"
-                href={`/api/files/${id}?download=1`}
+                href={`/api/resources/${id}/download`}
               >
-                <Download size={16} />
-                下载文件
+                下载整组
               </a>
-              {(r.assets?.length || 0) > 1 && (
-                <a
-                  className="button secondary"
-                  href={`/api/resources/${id}/download`}
+            )}
+            <button
+              disabled={busy}
+              className="button secondary"
+              onClick={async () => {
+                setBusy(true);
+                try {
+                  await mutate(`/resources/${id}/bookmark`);
+                  refresh();
+                } catch (e) {
+                  setError((e as Error).message);
+                } finally {
+                  setBusy(false);
+                }
+              }}
+            >
+              <Bookmark
+                size={16}
+                fill={r.bookmarked ? "currentColor" : "none"}
+              />
+              {r.bookmarked ? "已收藏" : "收藏"}
+            </button>
+            {canManage && (
+              <>
+                <button
+                  type="button"
+                  disabled={busy}
+                  className="button secondary small"
+                  onClick={() => {
+                    if (!editScope) {
+                      setVisState({
+                        visibility: r.visibility ?? "MEMBERS",
+                        audienceIds: r.audienceIds ?? [],
+                      });
+                    }
+                    setEditScope(!editScope);
+                  }}
                 >
-                  下载整组
-                </a>
-              )}
+                  <Lock size={14} />
+                  {editScope ? "收起权限设置" : "可见权限"}
+                </button>
+                <button
+                  type="button"
+                  disabled={busy}
+                  className="button secondary small danger-button"
+                  onClick={async () => {
+                    if (!window.confirm("确定要删除这份已发布资料吗？删除后原文件也会从服务器清理，无法恢复。"))
+                      return;
+                    setBusy(true);
+                    setError("");
+                    try {
+                      await mutate(`/resources/${id}`, undefined, "DELETE");
+                      refresh();
+                      router.push("/materials");
+                    } catch (e) {
+                      setError((e as Error).message);
+                    } finally {
+                      setBusy(false);
+                    }
+                  }}
+                >
+                  <Trash2 size={14} />
+                  删除资料
+                </button>
+              </>
+            )}
+          </div>
+          {editScope && canManage && (
+            <div className="panel scope-editor">
+              <VisibilityPicker
+                visibility={visState.visibility}
+                audienceIds={visState.audienceIds}
+                onChange={setVisState}
+              />
               <button
+                type="button"
+                className="button small"
                 disabled={busy}
-                className="button secondary"
                 onClick={async () => {
                   setBusy(true);
+                  setError("");
                   try {
-                    await mutate(`/resources/${id}/bookmark`);
+                    await mutate(`/resources/${id}`, visState, "PATCH");
+                    setEditScope(false);
                     refresh();
                   } catch (e) {
                     setError((e as Error).message);
@@ -196,18 +299,14 @@ export function ResourcePage({ id, user }: { id: string; user: User }) {
                   }
                 }}
               >
-                <Bookmark
-                  size={16}
-                  fill={r.bookmarked ? "currentColor" : "none"}
-                />
-                {r.bookmarked ? "已收藏" : "收藏"}
+                保存可见范围
               </button>
             </div>
-            <ErrorBox message={error} />
-            <ReportButton type="RESOURCE" id={id} />
-          </div>
-        </section>
-      </ResourceAssistant>
+          )}
+          <ErrorBox message={error} />
+          <ReportButton type="RESOURCE" id={id} />
+        </div>
+      </section>
       <Comments targetType="RESOURCE" targetId={id} user={user} />
     </>
   );
@@ -272,11 +371,19 @@ export function TopicsPage() {
 }
 
 export function TopicPage({ id, user }: { id: string; user: User }) {
+  const router = useRouter();
   const topic = useApi<Topic>(`/topics/${id}`),
-    [error, setError] = useState("");
+    [error, setError] = useState(""),
+    [busy, setBusy] = useState(false),
+    [editScope, setEditScope] = useState(false),
+    [visState, setVisState] = useState<{
+      visibility: ScopedVisibility;
+      audienceIds: string[];
+    }>({ visibility: "MEMBERS", audienceIds: [] });
   if (topic.loading && !topic.data) return <Loading />;
   if (!topic.data) return <ErrorBox message={topic.error} />;
   const t = topic.data;
+  const canManage = t.author.id === user.id || user.role === "ADMIN";
   return (
     <>
       <Link href="/topics" className="back-link">
@@ -286,6 +393,11 @@ export function TopicPage({ id, user }: { id: string; user: User }) {
         <div className="tag-list">
           <span>{t.course?.name || categories[t.category]}</span>
           {t.resolved && <span className="resolved">已解决</span>}
+          {t.visibility && t.visibility !== "MEMBERS" && (
+            <span>
+              <Lock size={12} /> {visibilityLabels[t.visibility]}
+            </span>
+          )}
         </div>
         <h1>{t.title}</h1>
         <div className="author-line">
@@ -321,17 +433,88 @@ export function TopicPage({ id, user }: { id: string; user: User }) {
               </button>
             )}
           <ReportButton type="TOPIC" id={id} />
-          {user.role === "ADMIN" &&
-            t.category === "MATERIAL_REQUEST" &&
-            !t.resolved && (
-              <Link
+          {t.category === "MATERIAL_REQUEST" && !t.resolved && (
+            <Link
+              className="button secondary small"
+              href={`/uploads?requestId=${id}${t.courseId ? "&courseId=" + t.courseId : ""}`}
+            >
+              去上传回应
+            </Link>
+          )}
+          {canManage && (
+            <>
+              <button
+                type="button"
+                disabled={busy}
                 className="button secondary small"
-                href={`/uploads?requestId=${id}${t.courseId ? "&courseId=" + t.courseId : ""}`}
+                onClick={() => {
+                  if (!editScope) {
+                    setVisState({
+                      visibility: t.visibility ?? "MEMBERS",
+                      audienceIds: t.audienceIds ?? [],
+                    });
+                  }
+                  setEditScope(!editScope);
+                }}
               >
-                上传资料回应
-              </Link>
-            )}
+                <Lock size={14} />
+                {editScope ? "收起权限设置" : "可见权限"}
+              </button>
+              <button
+                type="button"
+                disabled={busy}
+                className="button secondary small danger-button"
+                onClick={async () => {
+                  if (!window.confirm("确定要删除这个话题吗？删除后将无法继续查看。"))
+                    return;
+                  setBusy(true);
+                  setError("");
+                  try {
+                    await mutate(`/topics/${id}`, undefined, "DELETE");
+                    refresh();
+                    router.push("/topics");
+                  } catch (e) {
+                    setError((e as Error).message);
+                  } finally {
+                    setBusy(false);
+                  }
+                }}
+              >
+                <Trash2 size={14} />
+                删除话题
+              </button>
+            </>
+          )}
         </div>
+        {editScope && canManage && (
+          <div className="panel scope-editor">
+            <VisibilityPicker
+              visibility={visState.visibility}
+              audienceIds={visState.audienceIds}
+              onChange={setVisState}
+            />
+            <button
+              type="button"
+              className="button small"
+              disabled={busy}
+              onClick={async () => {
+                setBusy(true);
+                setError("");
+                try {
+                  await mutate(`/topics/${id}`, visState, "PATCH");
+                  setEditScope(false);
+                  refresh();
+                } catch (e) {
+                  setError((e as Error).message);
+                } finally {
+                  setBusy(false);
+                }
+              }}
+            >
+              保存可见范围
+            </button>
+          </div>
+        )}
         <ErrorBox message={error} />
       </article>
       <Comments targetType="TOPIC" targetId={id} user={user} />
@@ -344,7 +527,11 @@ export function PublishPage() {
     [selectedCourse, setSelectedCourse] = useState(
       params.get("courseId") || "",
     ),
-    [category, setCategory] = useState(params.get("category") || "QUESTION");
+    [category, setCategory] = useState(params.get("category") || "QUESTION"),
+    [visState, setVisState] = useState<{
+      visibility: ScopedVisibility;
+      audienceIds: string[];
+    }>({ visibility: "MEMBERS", audienceIds: [] });
   const router = useRouter(),
     courses = useApi<{ items: Course[] }>("/courses?limit=50"),
     [error, setError] = useState(""),
@@ -359,6 +546,8 @@ export function PublishPage() {
         title: f.get("title"),
         content: f.get("content"),
         category: f.get("category"),
+        visibility: visState.visibility,
+        audienceIds: visState.audienceIds,
         ...(f.get("courseId") ? { courseId: f.get("courseId") } : {}),
         ...(category === "MATERIAL_REQUEST"
           ? { requestedType: f.get("requestedType"), term: f.get("term") }
@@ -447,9 +636,14 @@ export function PublishPage() {
               placeholder="可以补充背景、你的思考，以及最希望大家回应的问题。"
             />
           </Field>
+          <VisibilityPicker
+            visibility={visState.visibility}
+            audienceIds={visState.audienceIds}
+            onChange={setVisState}
+          />
           <ErrorBox message={error} />
           <div className="form-footer">
-            <span>发布后，书房成员都可以看到。</span>
+            <span>{visibilityLabels[visState.visibility]}。</span>
             <button className="button" disabled={busy}>
               {busy ? "正在发布…" : "发布话题"}
             </button>

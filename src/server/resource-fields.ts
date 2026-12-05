@@ -1,6 +1,7 @@
 import { MaterialType, AnswerStatus, ResourceKind } from "@prisma/client";
 import { z } from "zod";
 import { id, optionalText, tags, textField } from "./http";
+import { audienceIdsSchema, visibilitySchema } from "./visibility";
 export const resourceMetadata = z.object({
   title: textField(240).optional(),
   kind: z.enum(ResourceKind).optional(),
@@ -17,6 +18,8 @@ export const resourceMetadata = z.object({
   answerStatus: z.enum(AnswerStatus).optional(),
   scope: optionalText(4000).optional(),
   usageAdvice: optionalText(4000).optional(),
+  visibility: visibilitySchema.optional(),
+  audienceIds: audienceIdsSchema.optional(),
 });
 export const assetSelect = {
   id: true,

@@ -11,6 +11,8 @@ import {
   drawQuoteForUser,
   getCheckInStats,
 } from "./fortune";
+import { resourceDto, resourceSelect } from "./library";
+import { canAccessScopedItem } from "./visibility";
 
 const entrySelect = {
   id: true,
@@ -53,6 +55,71 @@ export async function account(req: Request, route: string, user: Member) {
       return await uploadAvatar(req, user);
     case "DELETE /me/avatar":
       return await removeAvatar(user);
+    case "POST /me/guide-seen":
+      return json({
+        user: await db.user.update({
+          where: { id: user.id },
+          data: { guideSeenAt: user.guideSeenAt ?? new Date() },
+          select: userFields,
+        }),
+      });
+    case "GET /me/recent-reading": {
+      const rows = await db.progress.findMany({
+        where: {
+          userId: user.id,
+          resource: { status: "PUBLISHED" },
+        },
+        orderBy: [{ resource: { publishedAt: "desc" } }],
+        take: 12,
+        select: {
+          format: true,
+          position: true,
+          percentage: true,
+          resource: { select: resourceSelect(user.id) },
+        },
+      });
+      const items = rows
+        .filter((row) => canAccessScopedItem(row.resource, user))
+        .slice(0, 3)
+        .map((row) => ({
+          format: row.format,
+          position: row.position,
+          percentage: row.percentage,
+          resource: resourceDto(row.resource),
+        }));
+      return json({ items });
+    }
+    case "GET /users/directory": {
+      const q = z
+        .string()
+        .trim()
+        .max(80)
+        .parse(url.searchParams.get("q") ?? "");
+      const items = await db.user.findMany({
+        where: {
+          disabled: false,
+          ...(q
+            ? {
+                OR: [
+                  { username: { contains: q.toLowerCase() } },
+                  { nickname: { contains: q } },
+                  { major: { contains: q } },
+                ],
+              }
+            : {}),
+        },
+        orderBy: [{ nickname: "asc" }, { username: "asc" }],
+        take: 40,
+        select: {
+          id: true,
+          username: true,
+          nickname: true,
+          major: true,
+          year: true,
+        },
+      });
+      return json({ items });
+    }
     case "GET /stats": {
       const [members, resources, topics, todayCheckIns] = await Promise.all([
         db.user.count({ where: { disabled: false } }),

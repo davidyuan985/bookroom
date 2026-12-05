@@ -14,6 +14,7 @@ export const userFields = {
   year: true,
   bio: true,
   avatarUpdatedAt: true,
+  guideSeenAt: true,
   disabled: true,
 } as const;
 export type Member = Prisma.UserGetPayload<{ select: typeof userFields }>;

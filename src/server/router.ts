@@ -12,7 +12,7 @@ import { requireOrigin } from "./security";
 import { serveAvatar } from "./avatar";
 import { serveFile } from "./storage";
 import { uploads, serveAsset, assertResourceAccess } from "./uploads";
-import { aiConfig, ask } from "./ai";
+import { aiConfig, ask, askNotebook, notebookSources } from "./ai";
 import { resourceText } from "./extraction";
 import { packs } from "./packs";
 import { batchDownloadResources, downloadResource } from "./downloads";
@@ -65,6 +65,10 @@ export async function dispatch(
     )
       return await serveAsset(req, action, user);
     if (route === "GET /ai/status") return json(aiConfig());
+    if (route === "GET /notebook/sources")
+      return await notebookSources(req, user);
+    if (route === "POST /notebook/ask")
+      return await askNotebook(req, user);
     if (group === "courses" && parts.length === 3 && parts[2] === "packs")
       return await packs(req, action, undefined, user);
     if (group === "packs" && parts.length === 2)
@@ -89,7 +93,7 @@ export async function dispatch(
         return await admin(req, route, parts[2], user);
       case "files":
         if (route === "GET /files/:id" || route === "HEAD /files/:id")
-          return await serveFile(req, action);
+          return await serveFile(req, action, user);
         return missing();
       case "avatars":
         if (route === "GET /avatars/:id" || route === "HEAD /avatars/:id")

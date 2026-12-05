@@ -7,8 +7,10 @@ export type User = {
   year: string | null;
   bio: string | null;
   avatarUpdatedAt?: string | null;
+  guideSeenAt?: string | null;
   disabled: boolean;
 };
+export type ScopedVisibility = "MEMBERS" | "PRIVATE" | "ALLOWLIST" | "DENYLIST";
 export const courseIconOptions = [
   { key: "math", label: "数学" },
   { key: "physics", label: "物理" },
@@ -52,6 +54,8 @@ export type Resource = {
   format: string;
   fileSize: number;
   status: string;
+  visibility?: ScopedVisibility;
+  audienceIds?: string[];
   createdAt: string;
   publishedAt: string | null;
   bookmarked: boolean;
@@ -68,6 +72,41 @@ export type Resource = {
   totalSize?: number;
   job?: { id: string; status: string; error?: string | null } | null;
   suggestion?: Record<string, unknown> | null;
+  recommendReason?: string;
+};
+export type UserDirectoryItem = {
+  id: string;
+  username: string;
+  nickname: string;
+  major: string | null;
+  year: string | null;
+};
+export type RecentReadingItem = {
+  format: Progress["format"];
+  position: string;
+  percentage: number;
+  resource: Resource;
+};
+export type NotebookSource = {
+  id: string;
+  title: string;
+  format: string;
+  materialType?: string;
+  term?: string;
+  teacher?: string;
+  courseId: string | null;
+  course: { id: string; name: string } | null;
+  totalSize: number;
+  assets: Asset[];
+  hasText: boolean;
+  chunkCount: number;
+  textHint: string;
+};
+export const visibilityLabels: Record<ScopedVisibility, string> = {
+  MEMBERS: "全员可见",
+  PRIVATE: "仅自己与管理员可见",
+  ALLOWLIST: "仅指定同学可见",
+  DENYLIST: "对指定同学隐藏",
 };
 export type Asset = {
   id: string;
@@ -114,6 +153,8 @@ export type Topic = {
   courseId: string | null;
   course: { id: string; name: string } | null;
   resolved: boolean;
+  visibility?: ScopedVisibility;
+  audienceIds?: string[];
   createdAt: string;
   author: { id: string; username: string; nickname: string };
   commentCount: number;

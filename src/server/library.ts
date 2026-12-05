@@ -9,7 +9,7 @@ import { db, lock, writeTransaction } from "./db";
 import { body, id, json, limit, textField } from "./http";
 import { fail, missing } from "./errors";
 import type { Member } from "./auth";
-import { assetSelect } from "./resource-fields";
+import { assetSelect, resourceMetadata } from "./resource-fields";
 import {
   COURSE_ICON_KEYS,
   courseDto,
@@ -18,6 +18,13 @@ import {
   createCourse,
 } from "./courses";
 import { stringArray } from "../lib/normalization";
+import {
+  canAccessScopedItem,
+  canManageScopedItem,
+  visibilityToDto,
+} from "./visibility";
+import { deleteResourceCompletely } from "./uploads";
+import { recommendedResourcesForUser } from "./recommendations";
 
 const person = { id: true, nickname: true } as const;
 export const courseBrief = { select: { id: true, name: true } } as const;
@@ -51,6 +58,9 @@ export function resourceSelect(userId: string) {
       select: assetSelect,
     },
     status: true,
+    uploadedById: true,
+    visibility: true,
+    audienceIds: true,
     createdAt: true,
     publishedAt: true,
     uploadedBy: { select: person },
@@ -63,11 +73,31 @@ type ResourceView = Prisma.ResourceGetPayload<{
 export function resourceDto({ bookmarks, ...resource }: ResourceView) {
   return {
     ...resource,
+    ...visibilityToDto(resource),
     tags: stringArray(resource.tags),
     totalSize:
       resource.assets.reduce((n, a) => n + a.fileSize, 0) || resource.fileSize,
     bookmarked: bookmarks.length > 0,
   };
+}
+export async function excludedResourceIdsForUser(user: Member): Promise<string[]> {
+  if (user.role === "ADMIN") return [];
+  const scoped = await db.resource.findMany({
+    where: {
+      status: "PUBLISHED",
+      visibility: { not: "MEMBERS" },
+      uploadedById: { not: user.id },
+    },
+    select: {
+      id: true,
+      uploadedById: true,
+      visibility: true,
+      audienceIds: true,
+    },
+  });
+  return scoped
+    .filter((item) => !canAccessScopedItem(item, user))
+    .map((item) => item.id);
 }
 export async function library(
   req: Request,
@@ -221,6 +251,8 @@ export async function library(
         where.bookmarks = { some: { userId: user.id } };
       if (p.get("following") === "1")
         where.course = { follows: { some: { userId: user.id } } };
+      const excludedIds = await excludedResourceIdsForUser(user);
+      if (excludedIds.length) where.id = { notIn: excludedIds };
       if (q) {
         const aliasCourses = await db.$queryRaw<
           { id: string }[]
@@ -262,24 +294,68 @@ export async function library(
         pageSize,
       });
     }
+    case "GET /resources/recommended": {
+      const count = z.coerce
+        .number()
+        .int()
+        .min(1)
+        .max(20)
+        .parse(url.searchParams.get("limit") ?? 6);
+      return json(await recommendedResourcesForUser(user, count));
+    }
     case "GET /resources/:id": {
       const resource = await db.resource.findFirst({
         where: { id: key, status: "PUBLISHED" },
         select: resourceSelect(user.id),
       });
-      if (!resource) missing();
+      if (!resource || !canAccessScopedItem(resource, user)) missing();
       return json(resourceDto(resource));
+    }
+    case "PATCH /resources/:id": {
+      const fields = await body(req, resourceMetadata.strict());
+      const existing = await db.resource.findFirst({
+        where: { id: key, status: "PUBLISHED" },
+        select: { uploadedById: true, kind: true, courseId: true },
+      });
+      if (!existing) missing();
+      if (!canManageScopedItem({ uploadedById: existing.uploadedById }, user))
+        fail(403, "仅上传者或管理员可修改资料");
+      if (
+        (fields.kind ?? existing.kind) === "COURSE" &&
+        !(fields.courseId === undefined ? existing.courseId : fields.courseId)
+      )
+        fail(400, "课程资料需要选择课程");
+      if (
+        fields.courseId &&
+        !(await db.course.findUnique({
+          where: { id: fields.courseId },
+          select: { id: true },
+        }))
+      )
+        fail(400, "课程不存在");
+      const updated = await db.resource.update({
+        where: { id: key },
+        data: fields,
+        select: resourceSelect(user.id),
+      });
+      return json(resourceDto(updated));
+    }
+    case "DELETE /resources/:id": {
+      return json(await deleteResourceCompletely(key, user, true));
     }
     case "POST /resources/:id/bookmark": {
       const bookmarked = await writeTransaction(async (tx) => {
         await lock(tx, 2, user.id + key);
-        if (
-          !(await tx.resource.findFirst({
-            where: { id: key, status: "PUBLISHED" },
-            select: { id: true },
-          }))
-        )
-          missing();
+        const r = await tx.resource.findFirst({
+          where: { id: key, status: "PUBLISHED" },
+          select: {
+            id: true,
+            uploadedById: true,
+            visibility: true,
+            audienceIds: true,
+          },
+        });
+        if (!r || !canAccessScopedItem(r, user)) missing();
         const where = { userId: user.id, resourceId: key };
         if ((await tx.bookmark.deleteMany({ where })).count) return false;
         await tx.bookmark.create({ data: where });
@@ -291,9 +367,14 @@ export async function library(
     case "PUT /resources/:id/progress": {
       const resource = await db.resource.findFirst({
         where: { id: key, status: "PUBLISHED" },
-        select: { format: true },
+        select: {
+          format: true,
+          uploadedById: true,
+          visibility: true,
+          audienceIds: true,
+        },
       });
-      if (!resource) missing();
+      if (!resource || !canAccessScopedItem(resource, user)) missing();
       const where = { userId: user.id, resourceId: key };
       if (req.method === "GET") {
         const progress = await db.progress.findUnique({

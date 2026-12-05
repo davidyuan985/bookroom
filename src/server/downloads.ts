@@ -5,6 +5,7 @@ import { accessibleResource } from "./uploads";
 import { openAsset, serveFile } from "./storage";
 import { db } from "./db";
 import { fail } from "./errors";
+import { canAccessScopedItem } from "./visibility";
 
 let zipActive = false;
 
@@ -101,6 +102,7 @@ export async function downloadResource(
         headers: req.headers,
       }),
       key,
+      user,
     );
   const entries: ZipEntrySpec[] = r.assets.map((a) => ({
     storageKey: a.storageKey,
@@ -117,14 +119,14 @@ const MAX_BATCH_BYTES = 512 * 1024 * 1024;
 export async function batchDownloadResources(
   req: Request,
   resourceIds: string[],
-  _user: Member,
+  user: Member,
 ) {
   const uniqueIds = [...new Set(resourceIds)];
   if (!uniqueIds.length) fail(400, "请先选择需要下载的资料");
   if (uniqueIds.length > MAX_BATCH_RESOURCES)
     fail(400, `单次最多打包 ${MAX_BATCH_RESOURCES} 份资料`);
 
-  const rows = await db.resource.findMany({
+  const candidates = await db.resource.findMany({
     where: { id: { in: uniqueIds }, status: "PUBLISHED" },
     select: {
       id: true,
@@ -133,6 +135,9 @@ export async function batchDownloadResources(
       fileName: true,
       fileSize: true,
       assetKey: true,
+      uploadedById: true,
+      visibility: true,
+      audienceIds: true,
       assets: {
         where: { complete: true },
         orderBy: [{ order: "asc" }, { id: "asc" }],
@@ -140,6 +145,7 @@ export async function batchDownloadResources(
       },
     },
   });
+  const rows = candidates.filter((r) => canAccessScopedItem(r, user));
   if (!rows.length) fail(404, "未找到可下载的已发布资料");
 
   const entries: ZipEntrySpec[] = [];

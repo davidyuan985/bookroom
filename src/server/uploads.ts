@@ -28,6 +28,11 @@ import { publishResource } from "./imports";
 import { arrange } from "./ai";
 import { notify } from "./community";
 import { reserveUsage } from "./usage";
+import {
+  audienceIdsSchema,
+  canAccessScopedItem,
+  visibilitySchema,
+} from "./visibility";
 export async function accessibleResource(
   resourceId: string,
   user: Member,
@@ -48,13 +53,12 @@ export async function accessibleResource(
       },
     },
   });
-  if (
-    !r ||
-    (r.status !== "PUBLISHED" &&
-      r.uploadedById !== user.id &&
-      user.role !== "ADMIN")
-  )
+  if (!r) missing();
+  if (r.status !== "PUBLISHED") {
+    if (r.uploadedById !== user.id && user.role !== "ADMIN") missing();
+  } else if (!canAccessScopedItem(r, user)) {
     missing();
+  }
   if (draftOnly && r.uploadedById !== user.id && user.role !== "ADMIN")
     missing();
   return r;
@@ -62,13 +66,19 @@ export async function accessibleResource(
 export async function assertResourceAccess(resourceId: string, user: Member) {
   const r = await db.resource.findFirst({
     where: { id: resourceId, status: { not: "HIDDEN" } },
-    select: { status: true, uploadedById: true },
+    select: {
+      status: true,
+      uploadedById: true,
+      visibility: true,
+      audienceIds: true,
+    },
   });
   if (
     !r ||
     (r.status !== "PUBLISHED" &&
       r.uploadedById !== user.id &&
-      user.role !== "ADMIN")
+      user.role !== "ADMIN") ||
+    !canAccessScopedItem(r, user)
   )
     missing();
 }
@@ -147,6 +157,8 @@ export async function uploads(req: Request, parts: string[], user: Member) {
           courseId: id.optional(),
           requestId: id.optional(),
           uploadKey: id.optional(),
+          visibility: visibilitySchema.optional(),
+          audienceIds: audienceIdsSchema.optional(),
         })
         .strict(),
     );
@@ -233,6 +245,8 @@ export async function uploads(req: Request, parts: string[], user: Member) {
             format: primary.format,
             uploadRequestId: data.uploadKey ?? randomUUID(),
             sourceTopicId: data.requestId,
+            visibility: data.visibility ?? "MEMBERS",
+            audienceIds: data.audienceIds ?? [],
             assets: {
               create: group.map((f, order) => ({
                 fileName: f.fileName,
@@ -380,21 +394,7 @@ export async function uploads(req: Request, parts: string[], user: Member) {
       return json(await uploadDetail(key, user));
     }
     if (req.method === "DELETE") {
-      const keys = await writeTransaction(async (tx) => {
-        await lock(tx, 3, key);
-        const r = await accessibleResource(key, user, true, tx);
-        if (r.assets.some((a) => a.leaseUntil && a.leaseUntil > new Date()))
-          fail(409, "请等待上传结束");
-        await tx.resource.delete({ where: { id: key } });
-        return r.assets
-          .map((a) => a.storageKey)
-          .filter((k): k is string => Boolean(k));
-      });
-      for (const k of keys) {
-        await rm(assetPath(k, "blob"), { force: true });
-        await rm(assetPath(k, "part"), { force: true });
-      }
-      return json({ ok: true });
+      return json(await deleteResourceCompletely(key, user, false));
     }
   }
   if (parts.length === 3 && req.method === "POST") {
@@ -444,6 +444,46 @@ export async function uploads(req: Request, parts: string[], user: Member) {
       );
   }
   return missing();
+}
+export async function deleteResourceCompletely(
+  key: string,
+  user: Member,
+  allowPublished = false,
+) {
+  const keys = await writeTransaction(async (tx) => {
+    await lock(tx, 3, key);
+    const r = await tx.resource.findFirst({
+      where: {
+        id: key,
+        ...(allowPublished
+          ? { status: { not: "HIDDEN" as const } }
+          : { status: "DRAFT" as const }),
+      },
+      include: {
+        assets: {
+          orderBy: [{ order: "asc" }, { id: "asc" }],
+          omit: { textCache: true },
+        },
+      },
+    });
+    if (!r || (r.uploadedById !== user.id && user.role !== "ADMIN")) missing();
+    if (r.assets.some((a) => a.leaseUntil && a.leaseUntil > new Date()))
+      fail(409, "请等待上传结束");
+    await tx.comment.updateMany({
+      where: { attachedResourceId: key },
+      data: { attachedResourceId: null },
+    });
+    await tx.comment.deleteMany({ where: { resourceId: key } });
+    await tx.resource.delete({ where: { id: key } });
+    return r.assets
+      .map((a) => a.storageKey)
+      .filter((k): k is string => Boolean(k));
+  });
+  for (const k of keys) {
+    await rm(assetPath(k, "blob"), { force: true });
+    await rm(assetPath(k, "part"), { force: true });
+  }
+  return { ok: true };
 }
 export async function serveAsset(req: Request, key: string, user: Member) {
   const a = await db.asset.findUnique({

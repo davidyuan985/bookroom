@@ -1,5 +1,7 @@
 "use client";
+import { useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import {
   BookOpen,
   Compass,
@@ -13,8 +15,12 @@ import {
   ArrowRight,
   FileText,
   Headphones,
+  HelpCircle,
+  Moon,
+  Check,
 } from "lucide-react";
-import { useApi } from "@/lib/api";
+import { useApi, mutate } from "@/lib/api";
+import type { User } from "@/lib/models";
 
 const PILLARS = [
   {
@@ -25,21 +31,21 @@ const PILLARS = [
   },
   {
     icon: Sparkles,
-    tag: "AI READING COMPANION",
-    title: "AI 伴读与页码级原文溯源",
-    desc: "每份文本资料都经过预提取切片，阅读页内置 AI 书童可针对当前文档提问、梳理知识点，并附带定位出处，点击即可跳回原页核对。",
+    tag: "NOTEBOOK WORKSPACE",
+    title: "同科多源 Notebook 伴读工作台",
+    desc: "在「Notebook 伴读」选定单门科目，支持中栏实时预览一份文档、同时勾选最多 10 份同科文本来源联合问答，点击依据即可跳转定位原页。",
   },
   {
     icon: Zap,
     tag: "CLEAN & BATCH",
     title: "零广告 · 原件直下与批量打包",
-    desc: "没有弹窗广告与网盘限速。PDF / EPUB / DOCX / 图片支持在线阅读并记忆进度，MP3 听力与课件支持单份直下，也支持勾选多份资料一键打包 ZIP 下载。",
+    desc: "没有弹窗广告与网盘限速。PDF / EPUB / DOCX / 图片支持在线阅读并记忆进度，MP3 与课件支持原件直下，也支持勾选多份资料一键打包 ZIP 下载。",
   },
   {
-    icon: MessagesSquare,
-    tag: "CAMPUS COMMUNITY",
-    title: "学习记录与同学互助广场",
-    desc: "在「成长记录」沉淀每日学习投入；遇到缺漏试卷、笔记或实验指导，可在交流广场发起「求资料」话题，由同学和管理员接力补充。",
+    icon: ShieldCheck,
+    tag: "PRIVACY & SECURITY",
+    title: "安全校验与私密可见控制",
+    desc: "上传文件经过文件头魔数与容器脚本检查；发布话题与资料支持「全员 / 私密 / 白名单 / 黑名单」四档可见范围，并可随时自主删除。",
   },
 ];
 
@@ -53,27 +59,49 @@ const STEPS = [
   },
   {
     num: "02",
-    title: "在线阅读或原件直下",
-    desc: "点击「开始阅读」即可沉浸式翻页与唤起 AI 伴读；若遇到 10MB 以上大型解析或 MP3 听力音频，推荐直接点击「下载原文件」保存到本地。",
-    href: "/materials",
-    cta: "浏览课程资料",
+    title: "同屏伴读或原件批量直下",
+    desc: "在线翻页可自动记忆进度；打开「Notebook 伴读」可同屏预览文档并用 AI 联合检索多份同科资料；大体积扫描件或音频可直接批量打包下载。",
+    href: "/notebook",
+    cta: "进入 Notebook 伴读",
   },
   {
     num: "03",
-    title: "讨论答疑与求资料互助",
-    desc: "在「交流广场」围绕课程难点提问、分享复习心得，或发起「求资料」请求；也可以在「成长记录」写下每天的学习进度。",
-    href: "/topics",
-    cta: "逛逛交流广场",
+    title: "求资料互助与个性主页",
+    desc: "可在「交流广场」发起带可见权限的讨论或求资料（也可点击卡片直传回应）；主页可区分关注课程，并在顶栏随时切换白天/夜间模式与视图大小。",
+    href: "/qa",
+    cta: "查看常见问题 Q&A",
   },
 ];
 
-export function GuidePage() {
+export function GuidePage({
+  user,
+  onSeen,
+}: {
+  user?: User;
+  onSeen?: () => void;
+}) {
+  const router = useRouter();
+  const [marking, setMarking] = useState(false);
   const stats = useApi<{
     members: number;
     resources: number;
     topics: number;
     todayCheckIns: number;
   }>("/stats");
+
+  async function enterHome() {
+    if (marking) return;
+    setMarking(true);
+    try {
+      await mutate("/me/guide-seen", {});
+      onSeen?.();
+    } catch {
+      // Allow navigation even if transient error
+    } finally {
+      setMarking(false);
+      router.push("/");
+    }
+  }
 
   return (
     <div className="guide-page">
@@ -88,17 +116,33 @@ export function GuidePage() {
             「书房」是一个面向校内同学的轻量级学习资料共享与阅读社区。我们把零散的课件、历年真题、实验讲义与经典读物整理成可检索、可伴读、可直连下载的长期知识库。
           </p>
           <div className="guide-hero-actions">
-            <Link href="/materials" className="button">
-              <BookOpen size={16} />
-              浏览课程资料
+            {user && !user.guideSeenAt ? (
+              <button
+                type="button"
+                className="button"
+                disabled={marking}
+                onClick={enterHome}
+              >
+                <Check size={16} />
+                {marking ? "正在进入…" : "我已了解，开始探索书房主页"}
+              </button>
+            ) : (
+              <Link href="/materials" className="button">
+                <BookOpen size={16} />
+                浏览课程资料
+              </Link>
+            )}
+            <Link href="/notebook" className="button secondary">
+              <Sparkles size={16} />
+              Notebook 伴读工作台
+            </Link>
+            <Link href="/qa" className="button secondary">
+              <HelpCircle size={16} />
+              常见问题 Q&amp;A
             </Link>
             <Link href="/courses" className="button secondary">
               <Search size={16} />
               按科目查找
-            </Link>
-            <Link href="/publish?category=MATERIAL_REQUEST" className="button secondary">
-              <MessagesSquare size={16} />
-              发起求资料
             </Link>
           </div>
         </div>
@@ -216,6 +260,10 @@ export function GuidePage() {
             <Link href="/materials" className="button">
               <Download size={16} />
               进入资料库
+            </Link>
+            <Link href="/qa" className="button secondary">
+              <Moon size={16} />
+              查看 Q&amp;A 说明
             </Link>
             <Link href="/" className="button secondary">
               回到今日书房

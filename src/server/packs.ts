@@ -5,6 +5,7 @@ import { db, lock, writeTransaction } from "./db";
 import { body, id, json, optionalText, textField, limit } from "./http";
 import { fail, missing } from "./errors";
 import { stringArray } from "../lib/normalization";
+import { canAccessScopedItem } from "./visibility";
 const packSelect = {
   id: true,
   title: true,
@@ -18,7 +19,16 @@ const packSelect = {
     select: {
       resourceId: true,
       note: true,
-      resource: { select: { id: true, title: true, status: true } },
+      resource: {
+        select: {
+          id: true,
+          title: true,
+          status: true,
+          uploadedById: true,
+          visibility: true,
+          audienceIds: true,
+        },
+      },
     },
   },
 } as const;
@@ -37,11 +47,18 @@ const input = z
     missing: z.array(textField(500)).max(30).optional(),
   })
   .strict();
-function dto(p: Prisma.PackGetPayload<{ select: typeof packSelect }>) {
+function dto(
+  p: Prisma.PackGetPayload<{ select: typeof packSelect }>,
+  user?: Pick<Member, "id" | "role">,
+) {
   return {
     ...p,
     missing: stringArray(p.missing),
-    items: p.items.filter((i) => i.resource.status === "PUBLISHED"),
+    items: p.items.filter(
+      (i) =>
+        i.resource.status === "PUBLISHED" &&
+        (!user || canAccessScopedItem(i.resource, user)),
+    ),
   };
 }
 export async function packs(
@@ -71,7 +88,7 @@ export async function packs(
           take: pageSize,
           skip: (page - 1) * pageSize,
         })
-      ).map(dto),
+      ).map((p) => dto(p, user)),
     });
   }
   if (courseId && req.method === "POST") {

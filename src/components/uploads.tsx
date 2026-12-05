@@ -12,11 +12,14 @@ import {
   Sparkles,
   Check,
   Download,
+  Plus,
 } from "lucide-react";
 import { api, mutate, refresh, useApi } from "@/lib/api";
 import {
   Course,
   Resource,
+  ScopedVisibility,
+  courseIconOptions,
   materialTypes,
   answerLabels,
   kinds,
@@ -24,6 +27,7 @@ import {
 } from "@/lib/models";
 import { PageTitle, Field, ErrorBox, Loading, Empty } from "./ui";
 import { DOCXReader } from "./document-readers";
+import { VisibilityPicker } from "./visibility-picker";
 const imageExt = /\.(jpe?g|png|webp)$/i;
 const ignorePreviewProgress = () => {};
 const jobLabels: Record<string, string> = {
@@ -61,7 +65,39 @@ export function UploadPage() {
     [busy, setBusy] = useState(false),
     [progress, setProgress] = useState(""),
     [error, setError] = useState(""),
-    [done, setDone] = useState("");
+    [done, setDone] = useState(""),
+    [courseModal, setCourseModal] = useState(false),
+    [newCourseName, setNewCourseName] = useState(""),
+    [newCourseParentId, setNewCourseParentId] = useState(""),
+    [newCourseIconKey, setNewCourseIconKey] = useState("book"),
+    [newCourseDesc, setNewCourseDesc] = useState(""),
+    [courseCreating, setCourseCreating] = useState(false),
+    [courseModalErr, setCourseModalErr] = useState("");
+  async function createQuickCourse(e: React.FormEvent) {
+    e.preventDefault();
+    if (!newCourseName.trim() || courseCreating) return;
+    setCourseCreating(true);
+    setCourseModalErr("");
+    try {
+      const created = await mutate<Course>("/courses", {
+        name: newCourseName.trim(),
+        iconKey: newCourseIconKey,
+        ...(newCourseParentId ? { parentId: newCourseParentId } : {}),
+        ...(newCourseDesc.trim() ? { description: newCourseDesc.trim() } : {}),
+      });
+      await courses.reload();
+      refresh();
+      setCourseId(created.id);
+      setNewCourseName("");
+      setNewCourseDesc("");
+      setNewCourseParentId("");
+      setCourseModal(false);
+    } catch (err) {
+      setCourseModalErr((err as Error).message);
+    } finally {
+      setCourseCreating(false);
+    }
+  }
   function addFiles(list: FileList | null) {
     if (!list) return;
     setError("");
@@ -273,18 +309,29 @@ export function UploadPage() {
             把图片合成一份多图资料
           </label>
           <Field label="关联科目（选填）">
-            <select
-              value={courseId}
-              onChange={(e) => setCourseId(e.target.value)}
-              disabled={busy}
-            >
-              <option value="">整理时再选择</option>
-              {courses.data?.items.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.name}
-                </option>
-              ))}
-            </select>
+            <div className="inline-select-action">
+              <select
+                value={courseId}
+                onChange={(e) => setCourseId(e.target.value)}
+                disabled={busy}
+              >
+                <option value="">整理时再选择</option>
+                {(courses.data?.items ?? []).map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.parent ? `${c.parent.name} / ${c.name}` : c.name}
+                  </option>
+                ))}
+              </select>
+              <button
+                type="button"
+                className="button secondary small"
+                disabled={busy}
+                onClick={() => setCourseModal(true)}
+              >
+                <Plus size={14} />
+                新建科目
+              </button>
+            </div>
           </Field>
           <label className="checkbox-field">
             <input
@@ -339,11 +386,103 @@ export function UploadPage() {
           <p>
             上传前可以调整图片顺序。文件先保存为私人草稿，确认后才会出现在书架。
           </p>
-          <Link href="/courses" className="text-button">
-            还没有对应科目？去创建
-          </Link>
+          <button
+            type="button"
+            className="text-button"
+            onClick={() => setCourseModal(true)}
+          >
+            还没有对应科目？立即快捷新建
+          </button>
         </aside>
       </div>
+      {courseModal && (
+        <div
+          className="modal-backdrop"
+          role="dialog"
+          aria-modal="true"
+          aria-label="快捷新建科目"
+        >
+          <form className="panel course-quick-modal" onSubmit={createQuickCourse}>
+            <div className="section-title">
+              <h2>快捷新建科目</h2>
+              <button
+                type="button"
+                className="text-button"
+                onClick={() => setCourseModal(false)}
+              >
+                取消
+              </button>
+            </div>
+            <p className="muted">
+              创建后会自动为你选中，不会清空当前待上传文件队列。
+            </p>
+            <Field label="科目名称">
+              <input
+                required
+                minLength={2}
+                maxLength={120}
+                value={newCourseName}
+                onChange={(e) => setNewCourseName(e.target.value)}
+                placeholder="例如：概率论与数理统计 / 大学物理 B"
+              />
+            </Field>
+            <div className="form-columns">
+              <Field label="所属一级学科（留空则作为一级学科）">
+                <select
+                  value={newCourseParentId}
+                  onChange={(e) => setNewCourseParentId(e.target.value)}
+                >
+                  <option value="">无（设为一级学科）</option>
+                  {(courses.data?.items ?? [])
+                    .filter((c) => !c.parentId)
+                    .map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.name}
+                      </option>
+                    ))}
+                </select>
+              </Field>
+              <Field label="学科图标">
+                <select
+                  value={newCourseIconKey}
+                  onChange={(e) => setNewCourseIconKey(e.target.value)}
+                >
+                  {courseIconOptions.map((opt) => (
+                    <option key={opt.key} value={opt.key}>
+                      {opt.label}
+                    </option>
+                  ))}
+                </select>
+              </Field>
+            </div>
+            <Field label="科目简介（选填）">
+              <input
+                maxLength={400}
+                value={newCourseDesc}
+                onChange={(e) => setNewCourseDesc(e.target.value)}
+                placeholder="可写学院、教学大纲要点或适用年级"
+              />
+            </Field>
+            <ErrorBox message={courseModalErr} />
+            <div className="form-footer">
+              <button
+                type="button"
+                className="button secondary"
+                onClick={() => setCourseModal(false)}
+              >
+                关闭
+              </button>
+              <button
+                type="submit"
+                className="button"
+                disabled={courseCreating || !newCourseName.trim()}
+              >
+                {courseCreating ? "正在创建…" : "创建并选中"}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
       <section>
         <div className="section-title">
           <h2>我的上传</h2>
@@ -422,6 +561,8 @@ type DraftFields = {
   answerStatus: string;
   scope: string;
   usageAdvice: string;
+  visibility: ScopedVisibility;
+  audienceIds: string[];
 };
 function fields(r: Resource): DraftFields {
   return {
@@ -440,6 +581,8 @@ function fields(r: Resource): DraftFields {
     answerStatus: r.answerStatus || "UNKNOWN",
     scope: r.scope || "",
     usageAdvice: r.usageAdvice || "",
+    visibility: r.visibility ?? "MEMBERS",
+    audienceIds: r.audienceIds ?? [],
   };
 }
 export function UploadDetail({ id }: { id: string }) {
@@ -537,6 +680,7 @@ export function UploadDetail({ id }: { id: string }) {
     if (!s || !value) return;
     const next = { ...value };
     for (const key of Object.keys(next) as (keyof DraftFields)[]) {
+      if (key === "visibility" || key === "audienceIds") continue;
       const v = s[key];
       if (v !== undefined && v !== null)
         next[key] =
@@ -736,6 +880,21 @@ export function UploadDetail({ id }: { id: string }) {
                 maxLength={500}
               />
             </Field>
+            <VisibilityPicker
+              visibility={value.visibility}
+              audienceIds={value.audienceIds}
+              onChange={(next) =>
+                setValue((old) =>
+                  old
+                    ? {
+                        ...old,
+                        visibility: next.visibility,
+                        audienceIds: next.audienceIds,
+                      }
+                    : old,
+                )
+              }
+            />
             <div className="form-footer">
               <button className="button secondary" name="action" value="save">
                 保存草稿

@@ -207,6 +207,9 @@ export function ResourceCard({
           {resource.course?.name || kinds[resource.kind]}
           {resource.bookmarked && <Bookmark size={13} fill="currentColor" />}
         </div>
+        {resource.recommendReason && (
+          <span className="recommend-badge">{resource.recommendReason}</span>
+        )}
         <h3>{resource.title}</h3>
         <p className="resource-author">
           {resource.author || resource.uploadedBy.nickname}
@@ -243,26 +246,40 @@ export function ResourceCard({
   );
 }
 export function TopicRow({ topic }: { topic: Topic }) {
+  const canQuickRespond =
+    topic.category === "MATERIAL_REQUEST" && !topic.resolved;
   return (
-    <Link className="topic-row" href={`/topics/${topic.id}`}>
-      <Avatar name={topic.author.nickname} />
-      <div className="topic-row-main">
-        <div className="inline-meta">
-          <span>{topic.author.nickname}</span>
-          <span>{topic.course?.name || categories[topic.category]}</span>
-          <span>{dateText(topic.createdAt)}</span>
+    <div className="topic-row">
+      <Link className="topic-row-main-link" href={`/topics/${topic.id}`}>
+        <Avatar name={topic.author.nickname} />
+        <div className="topic-row-main">
+          <div className="inline-meta">
+            <span>{topic.author.nickname}</span>
+            <span>{topic.course?.name || categories[topic.category]}</span>
+            <span>{dateText(topic.createdAt)}</span>
+          </div>
+          <h3>
+            {topic.resolved && <span className="badge resolved">已解决</span>}
+            {topic.title}
+          </h3>
+          <p>{topic.content}</p>
         </div>
-        <h3>
-          {topic.resolved && <span className="badge resolved">已解决</span>}
-          {topic.title}
-        </h3>
-        <p>{topic.content}</p>
+      </Link>
+      <div className="topic-row-side">
+        {canQuickRespond && (
+          <Link
+            className="button secondary small"
+            href={`/uploads?requestId=${topic.id}${topic.courseId ? "&courseId=" + topic.courseId : ""}`}
+          >
+            去上传回应
+          </Link>
+        )}
+        <Link className="reply-count" href={`/topics/${topic.id}`}>
+          <MessageCircle size={16} />
+          {topic.commentCount}
+        </Link>
       </div>
-      <span className="reply-count">
-        <MessageCircle size={16} />
-        {topic.commentCount}
-      </span>
-    </Link>
+    </div>
   );
 }
 export function SearchBox({

@@ -16,6 +16,8 @@ import { fail, missing } from "./errors";
 import { byteRange, freeFloor, quotaBytes } from "./storage-rules";
 import type { FileFormat } from "@prisma/client";
 import { toWebBytes } from "./byte-stream";
+import type { Member } from "./auth";
+import { canAccessScopedItem } from "./visibility";
 
 const safeId = /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i;
 const storageName = /^([a-f0-9-]{36})\.(part|blob)$/i;
@@ -204,12 +206,25 @@ const types: Record<FileFormat, string> = {
   pptx: "application/vnd.openxmlformats-officedocument.presentationml.presentation",
   mp3: "audio/mpeg",
 };
-export async function serveFile(req: Request, resourceId: string) {
+export async function serveFile(
+  req: Request,
+  resourceId: string,
+  user?: Pick<Member, "id" | "role">,
+) {
   const r = await db.resource.findFirst({
     where: { id: resourceId, status: "PUBLISHED" },
-    select: { assetKey: true, fileSize: true, title: true, format: true },
+    select: {
+      assetKey: true,
+      fileSize: true,
+      title: true,
+      format: true,
+      uploadedById: true,
+      visibility: true,
+      audienceIds: true,
+    },
   });
   if (!r) missing();
+  if (user && !canAccessScopedItem(r, user)) missing();
   return serveStored(
     req,
     r.assetKey,

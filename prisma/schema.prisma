@@ -78,6 +78,8 @@ model User {
   year          String?
   bio           String?
   avatarUpdatedAt DateTime?
+  guideSeenAt   DateTime?
+  profileCache  Json?
   disabled      Boolean        @default(false)
   createdAt     DateTime       @default(now())
   sessions      Session[]
@@ -170,6 +172,8 @@ model Resource {
   fileSize     Int
   assetKey     String?        @unique
   status       ResourceStatus @default(DRAFT)
+  visibility   String         @default("MEMBERS")
+  audienceIds  Json           @default("[]")
   createdAt    DateTime       @default(now())
   publishedAt  DateTime?
   bookmarks    Bookmark[]
@@ -251,6 +255,8 @@ model Topic {
   term String @default("")
   resolved  Boolean   @default(false)
   hidden    Boolean   @default(false)
+  visibility String   @default("MEMBERS")
+  audienceIds Json    @default("[]")
   createdAt DateTime  @default(now())
   comments  Comment[]
 
