@@ -2,6 +2,7 @@ import { createRequire } from "node:module";
 import { randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
 import { resolve } from "node:path";
+import { EXTRA_LITERARY_QUOTES } from "./quotes-extra";
 
 if (existsSync(".env")) process.loadEnvFile(".env");
 
@@ -295,7 +296,23 @@ export function buildQuotePool(): {
   author: string;
   source: string;
 }[] {
-  return LITERARY_AND_PHILOSOPHY_QUOTES.map(([text, author, source], index) => ({
+  const seen = new Set<string>();
+  const merged: [string, string, string][] = [];
+  for (const [rawText, rawAuthor, rawSource] of [
+    ...LITERARY_AND_PHILOSOPHY_QUOTES,
+    ...EXTRA_LITERARY_QUOTES,
+  ]) {
+    const text = rawText.trim();
+    const author = rawAuthor.trim();
+    const source = rawSource.trim();
+    if (!text || !author || !source) {
+      throw new Error(`Invalid quote entry: ${JSON.stringify([rawText, rawAuthor, rawSource])}`);
+    }
+    if (seen.has(text)) continue;
+    seen.add(text);
+    merged.push([text, author, source]);
+  }
+  return merged.map(([text, author, source], index) => ({
     date: `lit-${String(index + 1).padStart(4, "0")}`,
     text,
     author,
@@ -308,7 +325,8 @@ function main() {
   const db = new Database(dbPath);
   const pool = buildQuotePool();
   const stmt = db.prepare(
-    `INSERT OR IGNORE INTO "Quote" (id, date, text, author, source) VALUES (?, ?, ?, ?, ?)`,
+    `INSERT INTO "Quote" (id, date, text, author, source) VALUES (?, ?, ?, ?, ?)
+     ON CONFLICT(date) DO UPDATE SET text = excluded.text, author = excluded.author, source = excluded.source`,
   );
   const tx = db.transaction(() => {
     const purged = db
@@ -329,4 +347,11 @@ function main() {
   console.log(JSON.stringify({ dbPath, poolSize: pool.length, ...res, total }));
 }
 
-main();
+const isMain =
+  typeof process !== "undefined" &&
+  Array.isArray(process.argv) &&
+  process.argv[1]?.replace(/\\/g, "/").endsWith("scripts/seed-quotes.ts");
+
+if (isMain) {
+  main();
+}
