@@ -14,7 +14,7 @@ import { serveFile } from "./storage";
 import { uploads, serveAsset, assertResourceAccess } from "./uploads";
 import { aiConfig, ask, askNotebook, notebookSources } from "./ai";
 import { resourceText } from "./extraction";
-import { packs } from "./packs";
+import { downloadPack, packs } from "./packs";
 import { batchDownloadResources, downloadResource } from "./downloads";
 import { preparedTextSchema } from "../lib/prepared-text";
 import { savePreparedText } from "./prepared-text";
@@ -73,6 +73,8 @@ export async function dispatch(
       return await packs(req, action, undefined, user);
     if (group === "packs" && parts.length === 2)
       return await packs(req, undefined, action, user);
+    if (route === "GET /packs/:id/download")
+      return await downloadPack(req, action, user);
     if (route === "POST /resources/:id/ask")
       return await ask(req, action, user);
     if (route === "GET /resources/:id/text") {

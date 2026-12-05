@@ -4,10 +4,23 @@ import type { Member } from "./auth";
 import { accessibleResource } from "./uploads";
 import { openAsset, serveFile } from "./storage";
 import { db } from "./db";
-import { fail } from "./errors";
+import { fail, HttpError } from "./errors";
 import { canAccessScopedItem } from "./visibility";
 
 let zipActive = false;
+
+export async function awaitZipSlot(signal: AbortSignal, timeoutMs = 4000) {
+  const deadline = Date.now() + timeoutMs;
+  while (zipActive) {
+    if (signal.aborted) fail(400, "下载请求已取消");
+    if (Date.now() >= deadline) {
+      throw new HttpError(429, "当前有多位同学同时打包下载，请数秒后重试", {
+        "Retry-After": "5",
+      });
+    }
+    await new Promise((resolve) => setTimeout(resolve, 250));
+  }
+}
 
 type ZipEntrySpec = {
   storageKey: string | null;
@@ -19,12 +32,12 @@ function sanitizeZipPart(name: string) {
   return name.replace(/[\\/:*?"<>|\x00-\x1f]/g, "_").trim() || "file";
 }
 
-function streamAssetsAsZip(
+async function streamAssetsAsZip(
   req: Request,
   entries: ZipEntrySpec[],
   zipTitle: string,
 ): Promise<Response> {
-  if (zipActive) fail(429, "已有资料正在打包，请稍后重试");
+  await awaitZipSlot(req.signal);
   if (req.signal.aborted) fail(400, "下载请求已取消");
   zipActive = true;
   return (async () => {
@@ -116,10 +129,11 @@ export async function downloadResource(
 const MAX_BATCH_RESOURCES = 40;
 const MAX_BATCH_BYTES = 512 * 1024 * 1024;
 
-export async function batchDownloadResources(
+export async function packageResourcesAsZip(
   req: Request,
   resourceIds: string[],
   user: Member,
+  zipTitle?: string,
 ) {
   const uniqueIds = [...new Set(resourceIds)];
   if (!uniqueIds.length) fail(400, "请先选择需要下载的资料");
@@ -193,5 +207,17 @@ export async function batchDownloadResources(
   }
 
   if (!entries.length) fail(404, "所选资料暂无可下载文件");
-  return streamAssetsAsZip(req, entries, `书房资料打包-${rows.length}份`);
+  return streamAssetsAsZip(
+    req,
+    entries,
+    zipTitle?.trim() || `书房资料打包-${rows.length}份`,
+  );
+}
+
+export async function batchDownloadResources(
+  req: Request,
+  resourceIds: string[],
+  user: Member,
+) {
+  return packageResourcesAsZip(req, resourceIds, user);
 }

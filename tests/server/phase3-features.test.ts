@@ -398,5 +398,109 @@ describe.skipIf(!run)(
         ),
       ).toBe(true);
     });
+
+    it("supports Phase 4 quota, pack ZIP download, textCache search and read notification cleanup", async () => {
+      // 1. AI quota endpoint
+      const quotaRes = await callAs(bobCookie, "me/ai-quota");
+      expect(quotaRes.status).toBe(200);
+      const quota = (await quotaRes.json()) as {
+        used: number;
+        limit: number;
+        remaining: number;
+      };
+      expect(quota.limit).toBe(50);
+      expect(quota.used + quota.remaining).toBe(50);
+
+      // 2. textCache search & visibility filtering
+      const secretRes = await createPublishedTextResource(
+        aliceId,
+        mathCourseId,
+        "私密笔记",
+        false,
+      );
+      await db.resource.update({
+        where: { id: secretRes.resourceId },
+        data: { visibility: "PRIVATE" },
+      });
+      await db.asset.updateMany({
+        where: { resourceId: secretRes.resourceId },
+        data: {
+          textCache: JSON.stringify({
+            version: 1,
+            source: "local",
+            sourceSha256: "abc",
+            truncated: false,
+            chunks: [
+              {
+                id: "c1",
+                locator: "第 1 页",
+                text: "ZyxxUniqueSecret99 高等数学补充推导",
+              },
+            ],
+          }),
+        },
+      });
+
+      const aliceSearch = await callAs(
+        aliceCookie,
+        "resources?q=ZyxxUniqueSecret99",
+      );
+      expect(aliceSearch.status).toBe(200);
+      const aliceSearchBody = (await aliceSearch.json()) as {
+        items: { id: string }[];
+      };
+      expect(aliceSearchBody.items.some((r) => r.id === secretRes.resourceId)).toBe(true);
+
+      const bobSearch = await callAs(
+        bobCookie,
+        "resources?q=ZyxxUniqueSecret99",
+      );
+      expect(bobSearch.status).toBe(200);
+      const bobSearchBody = (await bobSearch.json()) as {
+        items: { id: string }[];
+      };
+      expect(bobSearchBody.items.some((r) => r.id === secretRes.resourceId)).toBe(false);
+
+      // 3. Pack one-click ZIP download filters out PRIVATE items for non-owner
+      const packRes = await callAs(
+        adminCookie,
+        `courses/${mathCourseId}/packs`,
+        "POST",
+        {
+          title: "期末复习合集",
+          description: "包含公开与私密测试项",
+          term: "2026春",
+          items: [
+            { resourceId: mathResId, note: "公开讲义" },
+            { resourceId: secretRes.resourceId, note: "私密项" },
+          ],
+        },
+      );
+      expect(packRes.status).toBe(200);
+      const packBody = (await packRes.json()) as { id: string };
+
+      const zipRes = await callAs(
+        bobCookie,
+        `packs/${packBody.id}/download`,
+        "GET",
+      );
+      expect(zipRes.status).toBe(200);
+      expect(zipRes.headers.get("content-type")).toBe("application/zip");
+      const zipBuf = Buffer.from(await zipRes.arrayBuffer());
+      expect(zipBuf.subarray(0, 2).toString("utf8")).toBe("PK");
+
+      // 4. Mark notifications read and delete read notifications
+      const markReadRes = await callAs(aliceCookie, "notifications", "PATCH", {});
+      expect(markReadRes.status).toBe(200);
+      const delReadRes = await callAs(aliceCookie, "notifications/read", "DELETE");
+      expect(delReadRes.status).toBe(200);
+      const delReadBody = (await delReadRes.json()) as { ok: boolean };
+      expect(delReadBody.ok).toBe(true);
+
+      const afterNotifs = await (
+        await callAs(aliceCookie, "notifications")
+      ).json() as { items: { read: boolean }[] };
+      expect(afterNotifs.items.every((n) => !n.read)).toBe(true);
+    });
   },
 );

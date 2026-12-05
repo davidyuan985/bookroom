@@ -13,6 +13,7 @@ import {
 } from "./fortune";
 import { resourceDto, resourceSelect } from "./library";
 import { canAccessScopedItem } from "./visibility";
+import { dayStart } from "./resource-fields";
 
 const entrySelect = {
   id: true,
@@ -68,6 +69,16 @@ export async function account(
           select: userFields,
         }),
       });
+    case "GET /me/ai-quota": {
+      const used = await db.aiAttempt.count({
+        where: { userId: user.id, createdAt: { gte: dayStart() } },
+      });
+      return json({
+        used,
+        limit: 50,
+        remaining: Math.max(0, 50 - used),
+      });
+    }
     case "GET /me/recent-reading": {
       const rows = await db.progress.findMany({
         where: {
@@ -431,6 +442,12 @@ export async function account(
       await db.notification.updateMany({
         where: { userId: user.id, id: data.id },
         data: { read: true },
+      });
+      return json({ ok: true });
+    }
+    case "DELETE /notifications/read": {
+      await db.notification.deleteMany({
+        where: { userId: user.id, read: true },
       });
       return json({ ok: true });
     }

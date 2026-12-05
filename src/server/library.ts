@@ -257,6 +257,17 @@ export async function library(
         const aliasCourses = await db.$queryRaw<
           { id: string }[]
         >`SELECT "id" FROM "Course" WHERE EXISTS (SELECT 1 FROM json_each("aliases") AS alias WHERE instr(lower(CAST(alias.value AS TEXT)),lower(${q})) > 0)`;
+        const textMatches =
+          q.length >= 2
+            ? await db.$queryRaw<{ resourceId: string }[]>`
+                SELECT DISTINCT "resourceId"
+                FROM "Asset"
+                WHERE "complete" = 1
+                  AND "textCache" IS NOT NULL
+                  AND instr(lower(CAST("textCache" AS TEXT)), lower(${q})) > 0
+                LIMIT 120
+              `
+            : [];
         where.OR = [
           { title: contains },
           { author: contains },
@@ -270,6 +281,9 @@ export async function library(
               ).map((row) => row.id),
             },
           },
+          ...(textMatches.length
+            ? [{ id: { in: textMatches.map((row) => row.resourceId) } }]
+            : []),
           { courseId: { in: aliasCourses.map((c) => c.id) } },
           { fileName: contains },
           { assets: { some: { fileName: contains } } },

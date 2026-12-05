@@ -290,6 +290,9 @@ export function ProfilePage({ user }: { user: User }) {
     [passwordBusy, setPasswordBusy] = useState(false),
     avatarInputRef = useRef<HTMLInputElement>(null);
   const topics = useApi<{ items: Topic[] }>("/topics");
+  const aiQuota = useApi<{ used: number; limit: number; remaining: number }>(
+    "/me/ai-quota",
+  );
   async function save(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     setBusy(true);
@@ -392,6 +395,15 @@ export function ProfilePage({ user }: { user: User }) {
             {user.year ? ` · ${user.year}` : ""}
           </p>
           <p>{user.bio || "还没有写下个人简介。"}</p>
+          {aiQuota.data && (
+            <p className="muted">
+              今日 AI 伴读余量：
+              <strong>
+                {aiQuota.data.remaining}/{aiQuota.data.limit}
+              </strong>{" "}
+              次
+            </p>
+          )}
           <div className="avatar-actions">
             <input
               ref={avatarInputRef}

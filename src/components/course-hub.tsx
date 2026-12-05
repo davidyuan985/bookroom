@@ -10,6 +10,7 @@ import {
   Trash2,
   Bookmark,
   Check,
+  Download,
 } from "lucide-react";
 import { mutate, refresh, useApi } from "@/lib/api";
 import {
@@ -402,6 +403,15 @@ export function CourseHubPage({ id, user }: { id: string; user: User }) {
                 </div>
               )}
               <div className="detail-actions">
+                {pack.items.length > 0 && (
+                  <a
+                    className="button secondary small"
+                    href={`/api/packs/${pack.id}/download`}
+                  >
+                    <Download size={14} />
+                    一键打包下载
+                  </a>
+                )}
                 <Link
                   className="text-button"
                   href={`/publish?category=READING&courseId=${id}&title=${encodeURIComponent("关于复习资料包：" + pack.title)}`}

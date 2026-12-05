@@ -6104,3 +6104,9 @@ html[data-theme="dark"] .member-stats-bar strong {
     grid-template-columns: 1fr;
   }
 }
+
+.notice-panel-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}

@@ -6,6 +6,7 @@ import { body, id, json, optionalText, textField, limit } from "./http";
 import { fail, missing } from "./errors";
 import { stringArray } from "../lib/normalization";
 import { canAccessScopedItem } from "./visibility";
+import { packageResourcesAsZip } from "./downloads";
 const packSelect = {
   id: true,
   title: true,
@@ -160,4 +161,26 @@ export async function packs(
     );
   }
   missing();
+}
+
+export async function downloadPack(
+  req: Request,
+  packId: string,
+  user: Member,
+) {
+  const pack = await db.pack.findUnique({
+    where: { id: packId },
+    select: {
+      id: true,
+      title: true,
+      items: {
+        orderBy: { order: "asc" },
+        select: { resourceId: true },
+      },
+    },
+  });
+  if (!pack) missing();
+  const resourceIds = pack.items.map((item) => item.resourceId);
+  if (!resourceIds.length) fail(404, "该资料包暂无可下载资料");
+  return packageResourcesAsZip(req, resourceIds, user, pack.title);
 }

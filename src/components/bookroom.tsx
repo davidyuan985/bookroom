@@ -327,15 +327,26 @@ export function Bookroom() {
                 <div className="notice-panel">
                   <div className="section-title">
                     <h2>书房来信</h2>
-                    <button
-                      className="text-button"
-                      onClick={async () => {
-                        await mutate("/notifications", {}, "PATCH");
-                        refresh();
-                      }}
-                    >
-                      全部已读
-                    </button>
+                    <div className="notice-panel-actions">
+                      <button
+                        className="text-button"
+                        onClick={async () => {
+                          await mutate("/notifications", {}, "PATCH");
+                          refresh();
+                        }}
+                      >
+                        全部已读
+                      </button>
+                      <button
+                        className="text-button"
+                        onClick={async () => {
+                          await mutate("/notifications/read", undefined, "DELETE");
+                          refresh();
+                        }}
+                      >
+                        清空已读
+                      </button>
+                    </div>
                   </div>
                   <ErrorBox message={notices.error} />
                   {notices.data?.items.length ? (

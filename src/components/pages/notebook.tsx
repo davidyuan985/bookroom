@@ -55,6 +55,9 @@ export function NotebookPage() {
 
   const coursesApi = useApi<{ items: Course[] }>("/courses?limit=100");
   const aiStatus = useApi<{ configured: boolean; model: string }>("/ai/status");
+  const aiQuota = useApi<{ used: number; limit: number; remaining: number }>(
+    "/me/ai-quota",
+  );
 
   const [courseId, setCourseId] = useState(initialCourseId);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
@@ -122,12 +125,52 @@ export function NotebookPage() {
       setActiveResourceId(previewItems[0]?.id ?? "");
     }
 
+    let restored = false;
+    try {
+      const raw = localStorage.getItem(`bookroom-notebook:${courseId}`);
+      if (raw) {
+        const saved = JSON.parse(raw) as {
+          turns?: Turn[];
+          selectedIds?: string[];
+        };
+        if (Array.isArray(saved.turns) && saved.turns.length) {
+          setTurns(saved.turns.slice(-24));
+        }
+        if (Array.isArray(saved.selectedIds) && !preTarget?.hasText) {
+          const validIds = saved.selectedIds.filter((id) =>
+            textItems.some((t) => t.id === id),
+          );
+          if (validIds.length) {
+            setSelectedIds(validIds.slice(0, 10));
+            restored = true;
+          }
+        }
+      }
+    } catch {
+      // ignore storage errors
+    }
+
     if (preTarget?.hasText) {
       setSelectedIds([preTarget.id]);
-    } else {
+    } else if (!restored) {
       setSelectedIds(textItems.slice(0, 3).map((s) => s.id));
     }
   }, [courseId, sourcesApi.data, initialResourceId]);
+
+  useEffect(() => {
+    if (!courseId || hydratedCourseRef.current !== courseId) return;
+    try {
+      localStorage.setItem(
+        `bookroom-notebook:${courseId}`,
+        JSON.stringify({
+          turns: turns.slice(-24),
+          selectedIds,
+        }),
+      );
+    } catch {
+      // ignore storage quota errors
+    }
+  }, [courseId, turns, selectedIds]);
 
   useEffect(() => {
     if (!pickerOpen) return;
@@ -347,6 +390,7 @@ export function NotebookPage() {
   );
 
   const readySourcesCount = usableSources.filter((s) => s.hasText).length;
+  const effectiveRemaining = remaining ?? aiQuota.data?.remaining ?? null;
   const activeIsPreviewable =
     Boolean(activeResourceId) &&
     previewableSources.some((s) => s.id === activeResourceId);
@@ -460,8 +504,8 @@ export function NotebookPage() {
                 <small className="muted">
                   {aiStatus.data && !aiStatus.data.configured
                     ? "当前未配置模型密钥"
-                    : remaining !== null
-                      ? `DeepSeek V4.1f 1017 · 今日余 ${remaining}/50 次`
+                    : effectiveRemaining !== null
+                      ? `DeepSeek V4.1f 1017 · 今日余 ${effectiveRemaining}/50 次`
                       : "DeepSeek V4.1f 1017 满血模型 · 每日全局 50 次"}
                 </small>
               </div>
@@ -473,6 +517,15 @@ export function NotebookPage() {
                     onClick={() => {
                       setTurns([]);
                       setError("");
+                      if (courseId) {
+                        try {
+                          localStorage.removeItem(
+                            `bookroom-notebook:${courseId}`,
+                          );
+                        } catch {
+                          // ignore
+                        }
+                      }
                     }}
                   >
                     <RotateCcw size={14} />
@@ -738,7 +791,9 @@ export function NotebookPage() {
                     ? `查看回答 (${Math.ceil(turns.length / 2)})`
                     : "展开对话"}
               </span>
-              {remaining !== null && <small>余 {remaining}/50</small>}
+              {effectiveRemaining !== null && (
+                <small>余 {effectiveRemaining}/50</small>
+              )}
             </button>
           </div>
 
