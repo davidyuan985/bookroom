@@ -14,10 +14,12 @@ import {
   ArrowUpRight,
   Compass,
   Clock,
+  HeartHandshake,
 } from "lucide-react";
 import { useApi, mutate, refresh } from "@/lib/api";
 import {
   User,
+  UserDirectoryItem,
   Resource,
   Course,
   Topic,
@@ -29,6 +31,7 @@ import {
   materialTypes,
   answerLabels,
   courseIconOptions,
+  checkTypes,
 } from "@/lib/models";
 import { CourseIcon } from "../file-badge";
 import { BatchDownloadBar, useBatchSelection } from "../batch-bar";
@@ -119,10 +122,11 @@ function ViewSizeSwitch({
 
 export function Dashboard({ user }: { user: User }) {
   const [following, setFollowing] = useState(false);
-  const [quoteOpened, setQuoteOpened] = useState(false);
   const [signing, setSigning] = useState(false);
   const [signError, setSignError] = useState("");
   const [courseBusyId, setCourseBusyId] = useState("");
+  const [cheerBusyId, setCheerBusyId] = useState("");
+  const [cheered, setCheered] = useState<Record<string, string>>({});
   const [viewSize, setViewSize] = useViewSize();
   const resources = useApi<{ items: Resource[] }>(
       `/resources?kind=COURSE&limit=6${following ? "&following=1" : ""}`,
@@ -132,7 +136,8 @@ export function Dashboard({ user }: { user: User }) {
     topics = useApi<{ items: Topic[] }>("/topics?limit=3"),
     quote = useApi<QuoteTodayResponse>("/quotes/today"),
     courses = useApi<{ items: Course[] }>("/courses?limit=50"),
-    checkins = useApi<{ items: CheckIn[] }>("/checkins?limit=4"),
+    checkins = useApi<{ items: CheckIn[] }>("/checkins?limit=6"),
+    directory = useApi<{ items: UserDirectoryItem[] }>("/users/directory"),
     stats = useApi<{
       members: number;
       resources: number;
@@ -169,7 +174,6 @@ export function Dashboard({ user }: { user: User }) {
     setSignError("");
     try {
       await mutate("/quotes/checkin", {});
-      setQuoteOpened(false);
       refresh();
     } catch (e) {
       setSignError((e as Error).message);
@@ -177,6 +181,32 @@ export function Dashboard({ user }: { user: User }) {
       setSigning(false);
     }
   }
+  async function handleCheer(targetId: string) {
+    if (cheerBusyId || targetId === user.id) return;
+    setCheerBusyId(targetId);
+    try {
+      const res = await mutate<{ ok: boolean; alreadySent?: boolean }>(
+        `/users/${targetId}/encourage`,
+        {},
+      );
+      setCheered((prev) => ({
+        ...prev,
+        [targetId]: res.alreadySent ? "已加油" : "已加油 ✨",
+      }));
+    } catch {
+      // ignore transient error in mini card
+    } finally {
+      setCheerBusyId("");
+    }
+  }
+  const peerMembers = (directory.data?.items ?? [])
+    .filter((m) => m.id !== user.id)
+    .sort(
+      (a, b) =>
+        Number(Boolean(b.todayCheckIn)) - Number(Boolean(a.todayCheckIn)) ||
+        (b.publicCheckInCount ?? 0) - (a.publicCheckInCount ?? 0),
+    )
+    .slice(0, 4);
   return (
     <>
       <PageTitle
@@ -261,32 +291,21 @@ export function Dashboard({ user }: { user: User }) {
                   </div>
                 )}
                 <div className="quote-reveal">
-                  {!quoteOpened ? (
-                    <button
-                      type="button"
-                      className="button secondary"
-                      onClick={() => setQuoteOpened(true)}
-                    >
-                      <QuoteIcon size={15} />
-                      点开今日赠语
-                    </button>
-                  ) : (
-                    <div className="quote-opened">
-                      <QuoteIcon
-                        className="quote-symbol"
-                        size={36}
-                        strokeWidth={1}
-                      />
-                      <blockquote>
-                        {q?.text || "把今天学到的，留给明天的自己。"}
-                      </blockquote>
-                      <p>
-                        {q
-                          ? `— ${q.author}${q.source ? ` · ${q.source}` : ""}`
-                          : "从一页书、一个问题开始。"}
-                      </p>
-                    </div>
-                  )}
+                  <div className="quote-opened">
+                    <QuoteIcon
+                      className="quote-symbol"
+                      size={36}
+                      strokeWidth={1}
+                    />
+                    <blockquote>
+                      {q?.text || "把今天学到的，留给明天的自己。"}
+                    </blockquote>
+                    <p>
+                      {q
+                        ? `— ${q.author}${q.source ? ` · ${q.source}` : ""}`
+                        : "从一页书、一个问题开始。"}
+                    </p>
+                  </div>
                 </div>
               </>
             )}
@@ -420,6 +439,71 @@ export function Dashboard({ user }: { user: User }) {
               </Link>
             </div>
           </section>
+          {peerMembers.length > 0 && (
+            <section className="dashboard-members-strip">
+              <SectionTitle
+                title="同学轨迹 · 打卡与互动"
+                href="/users"
+                link="全部同学"
+              />
+              <div className="members-grid compact">
+                {peerMembers.map((m) => (
+                  <article key={m.id} className="member-card compact">
+                    <Link href={`/users/${m.id}`} className="member-card-head">
+                      <Avatar
+                        name={m.nickname}
+                        userId={m.id}
+                        avatarUpdatedAt={m.avatarUpdatedAt}
+                        small
+                      />
+                      <div className="member-card-meta">
+                        <div className="member-name-row">
+                          <strong>{m.nickname}</strong>
+                          {m.todayCheckIn && (
+                            <span className="badge member-today-badge">
+                              <Check size={10} /> 今日已打卡
+                            </span>
+                          )}
+                        </div>
+                        <small className="muted">
+                          公开打卡 {m.publicCheckInCount ?? 0} 次
+                          {m.major ? ` · ${m.major}` : ""}
+                        </small>
+                      </div>
+                    </Link>
+                    <p className="member-bio-muted">
+                      {m.todayCheckIn
+                        ? `[${checkTypes[m.todayCheckIn.type] || "学习"}] ${m.todayCheckIn.content}`
+                        : m.bio || "点击查看 Ta 的全部打卡日历与分享足迹"}
+                    </p>
+                    <div className="member-card-actions">
+                      <Link
+                        href={`/users/${m.id}`}
+                        className="button secondary small"
+                      >
+                        看轨迹
+                      </Link>
+                      <button
+                        type="button"
+                        className="button secondary small cheer-btn"
+                        disabled={cheerBusyId === m.id}
+                        onClick={() => void handleCheer(m.id)}
+                      >
+                        <HeartHandshake size={13} />
+                        {cheered[m.id] || "加油"}
+                      </button>
+                      <Link
+                        href={`/publish?mention=${encodeURIComponent(m.username)}`}
+                        className="button secondary small"
+                      >
+                        @Ta
+                      </Link>
+                    </div>
+                  </article>
+                ))}
+              </div>
+            </section>
+          )}
           <section>
             <SectionTitle title="同学们正在聊" href="/topics" />
             <ErrorBox message={topics.error} />
@@ -472,10 +556,16 @@ export function Dashboard({ user }: { user: User }) {
                 <span>份分享</span>
               </div>
             </div>
-            <Link href="/publish" className="button secondary full">
-              <Plus size={16} />
-              带来一个新话题
-            </Link>
+            <div className="community-card-actions">
+              <Link href="/users" className="button secondary full">
+                <Users size={16} />
+                浏览同学与轨迹
+              </Link>
+              <Link href="/publish" className="button secondary full">
+                <Plus size={16} />
+                带来一个新话题
+              </Link>
+            </div>
           </section>
           <section className="side-card">
             <SectionTitle title="我的课程清单" href="/courses" link="全部" />
@@ -550,19 +640,39 @@ export function Dashboard({ user }: { user: User }) {
             )}
           </section>
           <section className="side-card">
-            <SectionTitle title="今天的小小进步" href="/checkins" link="记录" />
+            <SectionTitle title="今天的小小进步" href="/users" link="轨迹" />
             <div className="checkin-mini">
               {checkins.data?.items.length ? (
-                checkins.data.items.slice(0, 4).map((c) => (
-                  <div key={c.id}>
-                    <Avatar name={c.user.nickname} small />
-                    <p>
-                      <strong>
-                        {c.user.nickname}
+                checkins.data.items.slice(0, 5).map((c) => (
+                  <div key={c.id} className="checkin-mini-item">
+                    <Link
+                      href={`/users/${c.user.id}`}
+                      className="checkin-mini-link"
+                    >
+                      <Avatar name={c.user.nickname} small />
+                    </Link>
+                    <div className="checkin-mini-body">
+                      <div className="checkin-mini-head">
+                        <Link href={`/users/${c.user.id}`}>
+                          <strong>{c.user.nickname}</strong>
+                        </Link>
                         <span>{dateText(c.date)}</span>
-                      </strong>
-                      <span>{c.content}</span>
-                    </p>
+                        {c.user.id !== user.id && (
+                          <button
+                            type="button"
+                            className="cheer-inline-btn"
+                            disabled={cheerBusyId === c.user.id}
+                            onClick={() => void handleCheer(c.user.id)}
+                          >
+                            <HeartHandshake size={12} />
+                            {cheered[c.user.id] || "加油"}
+                          </button>
+                        )}
+                      </div>
+                      <Link href={`/users/${c.user.id}`}>
+                        <span className="checkin-mini-content">{c.content}</span>
+                      </Link>
+                    </div>
                   </div>
                 ))
               ) : (

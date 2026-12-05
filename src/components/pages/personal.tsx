@@ -10,6 +10,8 @@ import {
   Bookmark,
   Shield,
   Leaf,
+  Users,
+  HeartHandshake,
 } from "lucide-react";
 import { clearApiCache, useApi, mutate, refresh } from "@/lib/api";
 import {
@@ -206,7 +208,7 @@ export function CheckinsPage({ user }: { user: User }) {
               )
               .slice(0, 5)
               .map((c) => (
-                <CheckinRow key={c.id} item={c} compact />
+                <CheckinRow key={c.id} item={c} compact canCheer />
               ))}
             {!others.data?.items.some((c) => c.user.id !== user.id) && (
               <p className="muted">同学的公开记录，会出现在这里。</p>
@@ -220,17 +222,42 @@ export function CheckinsPage({ user }: { user: User }) {
 function CheckinRow({
   item: c,
   compact = false,
+  canCheer = false,
 }: {
   item: CheckIn;
   compact?: boolean;
+  canCheer?: boolean;
 }) {
+  const [cheered, setCheered] = useState("");
   return (
     <article className={`checkin-row ${compact ? "compact" : ""}`}>
       <div className="inline-meta">
         {compact ? (
           <>
-            <Avatar name={c.user.nickname} small />
-            <strong>{c.user.nickname}</strong>
+            <Link href={`/users/${c.user.id}`} className="checkin-user-link">
+              <Avatar name={c.user.nickname} small />
+              <strong>{c.user.nickname}</strong>
+            </Link>
+            {canCheer && (
+              <button
+                type="button"
+                className="cheer-inline-btn"
+                onClick={async () => {
+                  try {
+                    const res = await mutate<{ alreadySent?: boolean }>(
+                      `/users/${c.user.id}/encourage`,
+                      {},
+                    );
+                    setCheered(res.alreadySent ? "已加油" : "已加油 ✨");
+                  } catch {
+                    // ignore
+                  }
+                }}
+              >
+                <HeartHandshake size={12} />
+                {cheered || "加油"}
+              </button>
+            )}
           </>
         ) : (
           <>
@@ -525,6 +552,11 @@ export function ProfilePage({ user }: { user: User }) {
           <Leaf size={23} />
           <strong>成长记录</strong>
           <span>看看自己的每一步</span>
+        </Link>
+        <Link href="/users">
+          <Users size={23} />
+          <strong>同学与轨迹</strong>
+          <span>查看他人打卡并加油</span>
         </Link>
         <Link href="/courses">
           <BookOpen size={23} />

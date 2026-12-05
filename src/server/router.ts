@@ -107,7 +107,7 @@ export async function dispatch(
       case "comments":
         return await community(req, route, action, user);
       default:
-        return await account(req, route, user);
+        return await account(req, route, user, action);
     }
   } catch (error) {
     if (error instanceof HttpError)

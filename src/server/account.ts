@@ -4,7 +4,7 @@ import { db } from "./db";
 import { changePassword, userFields, type Member } from "./auth";
 import { removeAvatar, uploadAvatar } from "./avatar";
 import { body, id, json, limit, optionalText, textField } from "./http";
-import { missing } from "./errors";
+import { fail, missing } from "./errors";
 import { beijingDate } from "./security";
 import {
   computeFortune,
@@ -24,7 +24,12 @@ const entrySelect = {
   user: { select: { id: true, nickname: true } },
   createdAt: true,
 } as const;
-export async function account(req: Request, route: string, user: Member) {
+export async function account(
+  req: Request,
+  route: string,
+  user: Member,
+  key = "",
+) {
   const url = new URL(req.url);
   switch (route) {
     case "GET /me":
@@ -95,7 +100,8 @@ export async function account(req: Request, route: string, user: Member) {
         .trim()
         .max(80)
         .parse(url.searchParams.get("q") ?? "");
-      const items = await db.user.findMany({
+      const today = beijingDate();
+      const rows = await db.user.findMany({
         where: {
           disabled: false,
           ...(q
@@ -116,9 +122,194 @@ export async function account(req: Request, route: string, user: Member) {
           nickname: true,
           major: true,
           year: true,
+          bio: true,
+          avatarUpdatedAt: true,
+          _count: {
+            select: {
+              checkins: { where: { visibility: "MEMBERS" } },
+              follows: true,
+            },
+          },
+          checkins: {
+            where: { date: today, visibility: "MEMBERS" },
+            take: 1,
+            select: { id: true, content: true, type: true, minutes: true },
+          },
         },
       });
-      return json({ items });
+      return json({
+        items: rows.map((u) => ({
+          id: u.id,
+          username: u.username,
+          nickname: u.nickname,
+          major: u.major,
+          year: u.year,
+          bio: u.bio,
+          avatarUpdatedAt: u.avatarUpdatedAt,
+          publicCheckInCount: u._count.checkins,
+          followedCount: u._count.follows,
+          todayCheckIn: u.checkins[0] ?? null,
+        })),
+      });
+    }
+    case "GET /users/:id": {
+      if (!key) missing();
+      const target = await db.user.findFirst({
+        where: { id: key, disabled: false },
+        select: {
+          id: true,
+          username: true,
+          nickname: true,
+          role: true,
+          major: true,
+          year: true,
+          bio: true,
+          avatarUpdatedAt: true,
+          createdAt: true,
+        },
+      });
+      if (!target) missing();
+
+      const today = beijingDate();
+      const isSelf = key === user.id;
+      const [
+        checkInStats,
+        recentCheckIns,
+        follows,
+        resourceCandidates,
+        topicCandidates,
+        publishedResourcesCount,
+        topicsCount,
+      ] = await Promise.all([
+        getCheckInStats(key, today),
+        db.checkIn.findMany({
+          where: {
+            userId: key,
+            ...(isSelf ? {} : { visibility: "MEMBERS" as const }),
+          },
+          orderBy: [{ date: "desc" }, { createdAt: "desc" }],
+          take: 45,
+          select: {
+            id: true,
+            date: true,
+            content: true,
+            type: true,
+            visibility: true,
+            minutes: true,
+            createdAt: true,
+          },
+        }),
+        db.follow.findMany({
+          where: { userId: key },
+          select: {
+            course: { select: { id: true, name: true, iconKey: true } },
+          },
+        }),
+        db.resource.findMany({
+          where: { uploadedById: key, status: "PUBLISHED" },
+          orderBy: [{ publishedAt: "desc" }, { id: "desc" }],
+          take: 12,
+          select: resourceSelect(user.id),
+        }),
+        db.topic.findMany({
+          where: { authorId: key, hidden: false },
+          orderBy: [{ createdAt: "desc" }],
+          take: 12,
+          select: {
+            id: true,
+            title: true,
+            content: true,
+            category: true,
+            courseId: true,
+            course: { select: { id: true, name: true } },
+            resolved: true,
+            visibility: true,
+            audienceIds: true,
+            authorId: true,
+            createdAt: true,
+            _count: { select: { comments: { where: { deleted: false } } } },
+          },
+        }),
+        db.resource.count({
+          where: { uploadedById: key, status: "PUBLISHED" },
+        }),
+        db.topic.count({
+          where: { authorId: key, hidden: false },
+        }),
+      ]);
+
+      const recentResources = resourceCandidates
+        .filter((r) => canAccessScopedItem(r, user))
+        .slice(0, 6)
+        .map(resourceDto);
+      const recentTopics = topicCandidates
+        .filter((t) => canAccessScopedItem(t, user))
+        .slice(0, 5)
+        .map(({ _count, authorId: _a, visibility: _v, audienceIds: _aud, ...t }) => ({
+          ...t,
+          author: {
+            id: target.id,
+            username: target.username,
+            nickname: target.nickname,
+          },
+          commentCount: _count.comments,
+        }));
+      const totalMinutes = recentCheckIns.reduce(
+        (sum, c) => sum + (c.minutes ?? 0),
+        0,
+      );
+
+      return json({
+        member: target,
+        stats: {
+          checkedIn: checkInStats.checkedIn,
+          streak: checkInStats.streak,
+          totalDays: checkInStats.totalDays,
+          totalMinutes,
+          followedCoursesCount: follows.length,
+          publishedResourcesCount,
+          topicsCount,
+        },
+        followedCourses: follows.map((f) => f.course),
+        recentCheckIns,
+        recentResources,
+        recentTopics,
+      });
+    }
+    case "POST /users/:id/encourage": {
+      if (!key) missing();
+      if (key === user.id) fail(400, "不能给自己发送加油");
+      const target = await db.user.findFirst({
+        where: { id: key, disabled: false },
+        select: { id: true, nickname: true },
+      });
+      if (!target) missing();
+      const data = await body(
+        req,
+        z
+          .object({
+            message: optionalText(120).optional(),
+          })
+          .strict(),
+      );
+      const prefix = `${user.nickname} 为你的学习轨迹加油`;
+      const recent = await db.notification.findFirst({
+        where: {
+          userId: key,
+          text: { startsWith: prefix },
+          createdAt: { gte: new Date(Date.now() - 10 * 60_000) },
+        },
+        select: { id: true },
+      });
+      if (recent) return json({ ok: true, alreadySent: true });
+      await db.notification.create({
+        data: {
+          userId: key,
+          text: `${prefix}：${data.message?.trim() || "今天也在认真学习，一起加油 ✨"}`,
+          href: `/users/${user.id}`,
+        },
+      });
+      return json({ ok: true, alreadySent: false });
     }
     case "GET /stats": {
       const [members, resources, topics, todayCheckIns] = await Promise.all([

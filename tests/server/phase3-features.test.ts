@@ -351,5 +351,52 @@ describe.skipIf(!run)(
       ).toBe(200);
       expect(existsSync(blobPath)).toBe(false);
     });
+
+    it("supports member trajectory viewing (/users/:id) and encouragement interactions", async () => {
+      // Alice posts a public check-in
+      const checkinRes = await callAs(aliceCookie, "checkins", "POST", {
+        content: "复习完线性代数特征值章节",
+        type: "STUDY",
+        visibility: "MEMBERS",
+        minutes: 45,
+      });
+      expect(checkinRes.status).toBe(200);
+
+      // Bob views Alice's trajectory
+      const trajRes = await callAs(bobCookie, `users/${aliceId}`);
+      expect(trajRes.status).toBe(200);
+      const traj = (await trajRes.json()) as {
+        member: { id: string; nickname: string };
+        stats: { totalMinutes: number; checkedIn: boolean };
+        recentCheckIns: { content: string }[];
+      };
+      expect(traj.member.id).toBe(aliceId);
+      expect(traj.stats.checkedIn).toBe(true);
+      expect(traj.stats.totalMinutes).toBeGreaterThanOrEqual(45);
+      expect(traj.recentCheckIns.some((c) => c.content.includes("特征值"))).toBe(true);
+
+      // Cannot encourage self
+      expect(
+        (await callAs(bobCookie, `users/${bobId}/encourage`, "POST", {})).status,
+      ).toBe(400);
+
+      // Bob cheers Alice -> notification created
+      const cheerRes = await callAs(
+        bobCookie,
+        `users/${aliceId}/encourage`,
+        "POST",
+        { message: "冲刺顺利！" },
+      );
+      expect(cheerRes.status).toBe(200);
+      const notifRes = await callAs(aliceCookie, "notifications");
+      const notifs = (await notifRes.json()) as {
+        items: { text: string; href: string }[];
+      };
+      expect(
+        notifs.items.some(
+          (n) => n.text.includes("冲刺顺利") && n.href === `/users/${bobId}`,
+        ),
+      ).toBe(true);
+    });
   },
 );

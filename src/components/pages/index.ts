@@ -4,3 +4,4 @@ export { CheckinsPage, ProfilePage } from "./personal";
 export { GuidePage } from "./guide";
 export { NotebookPage } from "./notebook";
 export { QAPage } from "./qa";
+export { MembersPage, MemberDetailPage } from "./members";

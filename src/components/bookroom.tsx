@@ -20,6 +20,7 @@ import {
   HelpCircle,
   Moon,
   Sun,
+  Users,
 } from "lucide-react";
 import { clearApiCache, mutate, refresh, useApi } from "@/lib/api";
 import { User, Notice } from "@/lib/models";
@@ -37,6 +38,8 @@ import {
   GuidePage,
   NotebookPage,
   QAPage,
+  MembersPage,
+  MemberDetailPage,
 } from "./pages";
 import { AdminPage } from "./admin";
 import { ReaderPage } from "./reader";
@@ -51,6 +54,7 @@ const navigation = [
   { href: "/courses", label: "科目与复习", icon: BookOpen },
   { href: "/notebook", label: "Notebook 伴读", icon: Sparkles },
   { href: "/topics", label: "交流广场", icon: MessagesSquare },
+  { href: "/users", label: "同学与轨迹", icon: Users },
   { href: "/checkins", label: "成长记录", icon: CalendarDays },
   { href: "/guide", label: "发布与指南", icon: Compass },
   { href: "/qa", label: "常见问题 Q&A", icon: HelpCircle },
@@ -123,7 +127,8 @@ export function Bookroom() {
   const resourceMatch = path.match(/^\/resources\/([^/]+)(\/read)?$/),
     topicMatch = path.match(/^\/topics\/([^/]+)$/);
   const uploadMatch = path.match(/^\/uploads\/([^/]+)$/),
-    courseMatch = path.match(/^\/courses\/([^/]+)$/);
+    courseMatch = path.match(/^\/courses\/([^/]+)$/),
+    userMatch = path.match(/^\/users\/([^/]+)$/);
   let content;
   if (resourceMatch)
     content = resourceMatch[2] ? (
@@ -153,6 +158,8 @@ export function Bookroom() {
   else if (path === "/publish") content = <PublishPage />;
   else if (path === "/checkins") content = <CheckinsPage user={user} />;
   else if (path === "/me") content = <ProfilePage user={user} />;
+  else if (userMatch) content = <MemberDetailPage id={userMatch[1]} user={user} />;
+  else if (path === "/users") content = <MembersPage user={user} />;
   else if (path === "/guide")
     content = <GuidePage user={user} onSeen={() => me.reload()} />;
   else if (path === "/notebook") content = <NotebookPage />;
@@ -337,7 +344,7 @@ export function Bookroom() {
                         key={n.id}
                         className={`notice-item ${n.read ? "" : "unread"}`}
                         href={
-                          /^\/(resources|topics|admin|checkins|me)(\/|$)/.test(
+                          /^\/(resources|topics|admin|checkins|me|users)(\/|$)/.test(
                             n.href,
                           )
                             ? n.href

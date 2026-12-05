@@ -80,6 +80,50 @@ export type UserDirectoryItem = {
   nickname: string;
   major: string | null;
   year: string | null;
+  bio?: string | null;
+  avatarUpdatedAt?: string | null;
+  publicCheckInCount?: number;
+  followedCount?: number;
+  todayCheckIn?: {
+    id: string;
+    content: string;
+    type: string;
+    minutes: number | null;
+  } | null;
+};
+export type MemberTrajectory = {
+  member: {
+    id: string;
+    username: string;
+    nickname: string;
+    role: "ADMIN" | "MEMBER";
+    major: string | null;
+    year: string | null;
+    bio: string | null;
+    avatarUpdatedAt: string | null;
+    createdAt: string;
+  };
+  stats: {
+    checkedIn: boolean;
+    streak: number;
+    totalDays: number;
+    totalMinutes: number;
+    followedCoursesCount: number;
+    publishedResourcesCount: number;
+    topicsCount: number;
+  };
+  followedCourses: { id: string; name: string; iconKey?: string }[];
+  recentCheckIns: {
+    id: string;
+    date: string;
+    content: string;
+    type: string;
+    visibility: string;
+    minutes: number | null;
+    createdAt: string;
+  }[];
+  recentResources: Resource[];
+  recentTopics: Topic[];
 };
 export type RecentReadingItem = {
   format: Progress["format"];

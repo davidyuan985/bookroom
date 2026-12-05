@@ -535,6 +535,7 @@ export function TopicPage({ id, user }: { id: string; user: User }) {
 
 export function PublishPage() {
   const params = useSearchParams(),
+    mention = params.get("mention") || "",
     [selectedCourse, setSelectedCourse] = useState(
       params.get("courseId") || "",
     ),
@@ -644,6 +645,7 @@ export function PublishPage() {
               minLength={3}
               maxLength={20000}
               rows={10}
+              defaultValue={mention ? `@${mention} ` : ""}
               placeholder="可以补充背景、你的思考，以及最希望大家回应的问题。"
             />
           </Field>
