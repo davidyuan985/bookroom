@@ -4,12 +4,16 @@ import { useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   BookOpen,
+  ChevronDown,
+  ChevronUp,
   Download,
   ExternalLink,
+  FolderOpen,
   LoaderCircle,
   RotateCcw,
   Send,
   Sparkles,
+  X,
 } from "lucide-react";
 import { mutate, useApi } from "@/lib/api";
 import {
@@ -51,14 +55,16 @@ export function NotebookPage() {
   const [elapsedSec, setElapsedSec] = useState(0);
   const [error, setError] = useState("");
   const [remaining, setRemaining] = useState<number | null>(null);
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const [sourceFilter, setSourceFilter] = useState("");
 
   const attemptRef = useRef<{ question: string; key: string } | null>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
+  const composerRef = useRef<HTMLDivElement>(null);
   const hydratedCourseRef = useRef<string>("");
 
   const courses = coursesApi.data?.items ?? [];
 
-  // Default to first course that actually has resources (or first course) if none supplied
   useEffect(() => {
     if (courseId || !courses.length) return;
     const followedWithRes = courses.find((c) => c.followed && c.resourceCount > 0);
@@ -71,7 +77,6 @@ export function NotebookPage() {
   );
   const sources = sourcesApi.data?.items ?? [];
 
-  // Auto-select initial resource (or top text-ready resources up to 3) when course loads
   useEffect(() => {
     if (!courseId || !sourcesApi.data) return;
     if (hydratedCourseRef.current === courseId) return;
@@ -92,6 +97,20 @@ export function NotebookPage() {
       setActiveResourceId(items[0]?.id ?? "");
     }
   }, [courseId, sourcesApi.data, initialResourceId]);
+
+  useEffect(() => {
+    if (!pickerOpen) return;
+    const onDown = (e: MouseEvent) => {
+      if (
+        composerRef.current &&
+        !composerRef.current.contains(e.target as Node)
+      ) {
+        setPickerOpen(false);
+      }
+    };
+    document.addEventListener("mousedown", onDown);
+    return () => document.removeEventListener("mousedown", onDown);
+  }, [pickerOpen]);
 
   const activeResourceApi = useApi<Resource>(
     activeResourceId ? `/resources/${activeResourceId}` : null,
@@ -121,6 +140,8 @@ export function NotebookPage() {
     setActiveLocator("");
     setTurns([]);
     setError("");
+    setPickerOpen(false);
+    setSourceFilter("");
     attemptRef.current = null;
   }
 
@@ -166,6 +187,7 @@ export function NotebookPage() {
         : crypto.randomUUID();
     attemptRef.current = { question: q, key: reuse };
     if (!override) setQuestion("");
+    setPickerOpen(false);
     setBusy(true);
     setError("");
     try {
@@ -218,14 +240,32 @@ export function NotebookPage() {
     return ordered;
   }, [courses]);
 
-  const activeSourceSummary = sources.find((s) => s.id === activeResourceId);
+  const filteredSources = useMemo(() => {
+    const q = sourceFilter.trim().toLowerCase();
+    if (!q) return sources;
+    return sources.filter(
+      (s) =>
+        s.title.toLowerCase().includes(q) ||
+        s.format.toLowerCase().includes(q),
+    );
+  }, [sources, sourceFilter]);
+
+  const selectedSources = useMemo(
+    () =>
+      selectedIds
+        .map((id) => sources.find((s) => s.id === id))
+        .filter((s): s is NotebookSource => Boolean(s)),
+    [selectedIds, sources],
+  );
+
+  const readySourcesCount = sources.filter((s) => s.hasText).length;
 
   return (
     <div className="notebook-page">
       <PageTitle
         eyebrow="SUBJECT NOTEBOOK WORKSPACE"
-        title="同科伴读 Notebook 工作台"
-        description="先选一门科目（严格不跨科目），中栏实时浏览资料原文，右侧同时勾选多份含文本来源发起联合提问。"
+        title="同科伴读 Notebook"
+        description="左侧沉浸阅读文档原文，右侧在输入框旁按需折叠选取同科资料并随时提问。"
         action={
           <div className="notebook-course-picker">
             <label htmlFor="notebook-course-select">当前科目：</label>
@@ -245,84 +285,27 @@ export function NotebookPage() {
       />
 
       <div className="notebook-workspace">
-        {/* Left: Sources */}
-        <aside className="notebook-sources-panel" aria-label="本科目来源列表">
-          <div className="notebook-panel-head">
-            <div>
-              <strong>本科目资料来源</strong>
-              <small className="muted">
-                已勾选 {selectedIds.length}/10 份可问答来源
-              </small>
-            </div>
-            {sources.some((s) => s.hasText) && (
-              <button
-                type="button"
-                className="text-button"
-                onClick={() => {
-                  const ready = sources.filter((s) => s.hasText).slice(0, 10);
-                  if (selectedIds.length === ready.length) setSelectedIds([]);
-                  else setSelectedIds(ready.map((s) => s.id));
-                }}
-              >
-                {selectedIds.length ? "清空" : "全选"}
-              </button>
-            )}
-          </div>
-
-          {sourcesApi.loading && !sourcesApi.data ? (
-            <Loading />
-          ) : sources.length ? (
-            <ul className="notebook-source-list">
-              {sources.map((s) => {
-                const checked = selectedIds.includes(s.id);
-                const viewing = activeResourceId === s.id;
-                return (
-                  <li
-                    key={s.id}
-                    className={`notebook-source-item ${viewing ? "viewing" : ""} ${!s.hasText ? "no-text" : ""}`}
-                  >
-                    <label className="notebook-source-check">
-                      <input
-                        type="checkbox"
-                        checked={checked}
-                        disabled={!s.hasText}
-                        onChange={() => toggleSource(s)}
-                      />
-                    </label>
-                    <button
-                      type="button"
-                      className="notebook-source-btn"
-                      onClick={() => setActiveResourceId(s.id)}
-                    >
-                      <div className="notebook-source-top">
-                        <FileTypeBadge format={s.format} compact />
-                        <span className="notebook-source-title">{s.title}</span>
-                      </div>
-                      <small className="muted">
-                        {sizeText(s.totalSize)} · {s.textHint}
-                      </small>
-                    </button>
-                  </li>
-                );
-              })}
-            </ul>
-          ) : (
-            <Empty title="该科目暂无已发布资料">
-              <Link href="/uploads">去上传本科目资料</Link>
-            </Empty>
-          )}
-        </aside>
-
-        {/* Middle: Live Document Preview */}
+        {/* Left: Focused Document Preview */}
         <section className="notebook-preview-panel" aria-label="在线文档同屏预览">
-          <div className="notebook-panel-head">
-            <div className="notebook-preview-title">
+          <div className="notebook-panel-head notebook-preview-head">
+            <div className="notebook-preview-switcher">
               <BookOpen size={16} />
-              <strong>
-                {activeResourceApi.data?.title ||
-                  activeSourceSummary?.title ||
-                  "在左侧点击任意资料进行预览"}
-              </strong>
+              <select
+                aria-label="切换左侧预览资料"
+                value={activeResourceId}
+                onChange={(e) => setActiveResourceId(e.target.value)}
+                disabled={!sources.length}
+              >
+                {sources.length ? (
+                  sources.map((s) => (
+                    <option key={s.id} value={s.id}>
+                      {s.title} ({s.format.toUpperCase()})
+                    </option>
+                  ))
+                ) : (
+                  <option value="">该科目暂无已发布资料</option>
+                )}
+              </select>
             </div>
             {activeResourceId && (
               <div className="notebook-preview-links">
@@ -344,8 +327,12 @@ export function NotebookPage() {
             )}
           </div>
           <div className="notebook-preview-body">
-            {!activeResourceId ? (
-              <Empty title="未选择预览资料">从左侧列表点击一份资料，即可在此同屏查看并结合右侧对话。</Empty>
+            {sourcesApi.loading && !sourcesApi.data ? (
+              <Loading />
+            ) : !activeResourceId ? (
+              <Empty title="该科目暂无可预览资料">
+                <Link href="/uploads">去上传本科目资料</Link>
+              </Empty>
             ) : activeResourceApi.loading && !activeResourceApi.data ? (
               <Loading />
             ) : activeResourceApi.data ? (
@@ -362,7 +349,7 @@ export function NotebookPage() {
           </div>
         </section>
 
-        {/* Right: AI Multi-Source Chat */}
+        {/* Right: AI Chat + Collapsible Source Picker near Composer */}
         <section className="notebook-chat-panel" aria-label="Notebook 联合问答对话">
           <div className="notebook-panel-head">
             <div>
@@ -372,7 +359,9 @@ export function NotebookPage() {
               <small className="muted">
                 {aiStatus.data && !aiStatus.data.configured
                   ? "当前未配置模型密钥"
-                  : `基于已选 ${selectedIds.length} 份同科资料${remaining !== null ? ` · 今日余 ${remaining} 次` : ""}`}
+                  : remaining !== null
+                    ? `DeepSeek V4.1f 1017 · 今日余 ${remaining}/50 次`
+                    : "DeepSeek V4.1f 1017 满血模型 · 每日全局 50 次"}
               </small>
             </div>
             {turns.length > 0 && (
@@ -394,13 +383,14 @@ export function NotebookPage() {
             {!turns.length && (
               <div className="notebook-chat-intro">
                 <p>
-                  我已载入你勾选的 <strong>{selectedIds.length}</strong> 份本科目文本来源。你可以让我：
+                  当前已挂载 <strong>{selectedIds.length}</strong>{" "}
+                  份本科目资料（点击下方「来源」按钮可随时折叠增删）。试试这样问：
                 </p>
                 <div className="notebook-starter-chips">
                   {[
-                    "对比梳理这几份资料的核心知识点框架",
-                    "总结当前这一章的高频考点与易错点",
-                    "结合题库与讲义解释关键公式的推导思路",
+                    "梳理这几份资料的核心知识点框架",
+                    "总结当前章节的高频考点与易错点",
+                    "结合题库与讲义解释关键公式推导",
                   ].map((prompt) => (
                     <button
                       key={prompt}
@@ -467,40 +457,182 @@ export function NotebookPage() {
 
           <ErrorBox message={error} />
 
-          <form
-            className="notebook-chat-form"
-            onSubmit={(e) => {
-              e.preventDefault();
-              void askQuestion();
-            }}
-          >
-            <textarea
-              rows={2}
-              value={question}
-              maxLength={800}
-              disabled={busy}
-              placeholder={
-                selectedIds.length
-                  ? "围绕左侧勾选的同科资料提问，Ctrl+Enter 发送…"
-                  : "请先在左栏勾选至少 1 份含文本资料…"
-              }
-              onChange={(e) => setQuestion(e.target.value)}
-              onKeyDown={(e) => {
-                if ((e.ctrlKey || e.metaKey) && e.key === "Enter") {
-                  e.preventDefault();
-                  void askQuestion();
-                }
+          {/* Composer with collapsible source popover anchored above input */}
+          <div className="notebook-composer-wrap" ref={composerRef}>
+            {pickerOpen && (
+              <div
+                className="notebook-source-popover"
+                role="dialog"
+                aria-label="选择本科目参考来源"
+              >
+                <div className="notebook-popover-head">
+                  <div>
+                    <strong>参考来源（仅当前科目）</strong>
+                    <small className="muted">
+                      已选 {selectedIds.length}/10 份 · 共 {readySourcesCount} 份含文本可问答
+                    </small>
+                  </div>
+                  <div className="notebook-popover-actions">
+                    {readySourcesCount > 0 && (
+                      <button
+                        type="button"
+                        className="text-button"
+                        onClick={() => {
+                          const ready = sources.filter((s) => s.hasText).slice(0, 10);
+                          if (selectedIds.length === ready.length) setSelectedIds([]);
+                          else setSelectedIds(ready.map((s) => s.id));
+                        }}
+                      >
+                        {selectedIds.length ? "清空" : "全选"}
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      className="button secondary small"
+                      onClick={() => setPickerOpen(false)}
+                    >
+                      完成
+                    </button>
+                  </div>
+                </div>
+
+                {sources.length > 4 && (
+                  <input
+                    type="search"
+                    className="notebook-popover-search"
+                    value={sourceFilter}
+                    onChange={(e) => setSourceFilter(e.target.value)}
+                    placeholder="按标题或格式筛选本科目资料…"
+                  />
+                )}
+
+                <ul className="notebook-popover-list">
+                  {filteredSources.length ? (
+                    filteredSources.map((s) => {
+                      const checked = selectedIds.includes(s.id);
+                      const viewing = activeResourceId === s.id;
+                      return (
+                        <li
+                          key={s.id}
+                          className={`notebook-popover-row ${viewing ? "viewing" : ""} ${!s.hasText ? "no-text" : ""}`}
+                        >
+                          <label className="notebook-popover-label">
+                            <input
+                              type="checkbox"
+                              checked={checked}
+                              disabled={!s.hasText}
+                              onChange={() => toggleSource(s)}
+                            />
+                            <FileTypeBadge format={s.format} compact />
+                            <span className="notebook-popover-meta">
+                              <strong>{s.title}</strong>
+                              <small className="muted">
+                                {sizeText(s.totalSize)} · {s.textHint}
+                              </small>
+                            </span>
+                          </label>
+                          <button
+                            type="button"
+                            className="text-button"
+                            onClick={() => {
+                              setActiveResourceId(s.id);
+                              setPickerOpen(false);
+                            }}
+                          >
+                            {viewing ? "预览中" : "预览"}
+                          </button>
+                        </li>
+                      );
+                    })
+                  ) : (
+                    <li className="notebook-popover-empty muted">
+                      {sources.length ? "没有匹配的资料。" : "该科目暂无已发布资料。"}
+                    </li>
+                  )}
+                </ul>
+              </div>
+            )}
+
+            <div className="notebook-composer-sources">
+              <button
+                type="button"
+                className={`notebook-source-trigger ${pickerOpen ? "open" : ""}`}
+                aria-expanded={pickerOpen}
+                onClick={() => setPickerOpen((v) => !v)}
+              >
+                <FolderOpen size={14} />
+                <span>
+                  来源 {selectedIds.length}/{readySourcesCount || sources.length}
+                </span>
+                {pickerOpen ? <ChevronDown size={14} /> : <ChevronUp size={14} />}
+              </button>
+              <div className="notebook-selected-chips">
+                {selectedSources.slice(0, 2).map((s) => (
+                  <span key={s.id} className="notebook-source-chip" title={s.title}>
+                    <button
+                      type="button"
+                      className="notebook-chip-preview"
+                      onClick={() => setActiveResourceId(s.id)}
+                    >
+                      {s.title}
+                    </button>
+                    <button
+                      type="button"
+                      className="notebook-chip-remove"
+                      aria-label={`移除 ${s.title}`}
+                      onClick={() => toggleSource(s)}
+                    >
+                      <X size={11} />
+                    </button>
+                  </span>
+                ))}
+                {selectedSources.length > 2 && (
+                  <button
+                    type="button"
+                    className="notebook-chip-more"
+                    onClick={() => setPickerOpen(true)}
+                  >
+                    +{selectedSources.length - 2} 份
+                  </button>
+                )}
+              </div>
+            </div>
+
+            <form
+              className="notebook-chat-form"
+              onSubmit={(e) => {
+                e.preventDefault();
+                void askQuestion();
               }}
-            />
-            <button
-              type="submit"
-              className="button"
-              disabled={busy || !question.trim() || !selectedIds.length}
             >
-              <Send size={15} />
-              发送
-            </button>
-          </form>
+              <textarea
+                rows={2}
+                value={question}
+                maxLength={800}
+                disabled={busy}
+                placeholder={
+                  selectedIds.length
+                    ? "围绕已选同科资料提问（Ctrl+Enter 发送）…"
+                    : "请先点上方「来源」勾选至少 1 份含文本资料…"
+                }
+                onChange={(e) => setQuestion(e.target.value)}
+                onKeyDown={(e) => {
+                  if ((e.ctrlKey || e.metaKey) && e.key === "Enter") {
+                    e.preventDefault();
+                    void askQuestion();
+                  }
+                }}
+              />
+              <button
+                type="submit"
+                className="button"
+                disabled={busy || !question.trim() || !selectedIds.length}
+              >
+                <Send size={15} />
+                发送
+              </button>
+            </form>
+          </div>
         </section>
       </div>
     </div>

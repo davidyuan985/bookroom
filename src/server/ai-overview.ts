@@ -70,7 +70,7 @@ export async function aiOverview(take = 20, skip = 0) {
     dayStart: since,
     limits: {
       ...aiConfig().limits,
-      globalDailyQuestions: 200,
+      globalDailyQuestions: null,
       globalConcurrency: 1,
       dailyArrangements: 20,
       globalDailyArrangements: 100,

@@ -478,7 +478,7 @@ describe.skipIf(!enabled)(
       const overview = await stats.json();
       expect(overview.ai.today.questions).toBeGreaterThanOrEqual(50);
       expect(overview.ai.today.arrangements).toBeGreaterThanOrEqual(4);
-      expect(overview.ai.limits.globalDailyQuestions).toBe(200);
+      expect(overview.ai.limits.globalDailyQuestions).toBeNull();
       expect(overview.ai.jobs.length).toBeGreaterThanOrEqual(1);
       expect(JSON.stringify(overview)).not.toContain("local-fake-only");
     });

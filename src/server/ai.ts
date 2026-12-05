@@ -425,12 +425,8 @@ export async function ask(req: Request, resourceId: string, user: Member) {
     const own = await tx.aiAttempt.count({
       where: { userId: user.id, createdAt: { gte: since } },
     });
-    if (
-      own >= 50 ||
-      (await tx.aiAttempt.count({ where: { createdAt: { gte: since } } })) >=
-        200
-    )
-      fail(429, "今日提问额度已用完");
+    if (own >= 50)
+      fail(429, "你今日的 50 次全局提问额度已用完，明日零点自动重置");
     if (
       (await tx.aiAttempt.count({
         where: { status: "PENDING", leaseUntil: { gt: new Date() } },
@@ -814,12 +810,8 @@ export async function askNotebook(req: Request, user: Member) {
     const own = await tx.aiAttempt.count({
       where: { userId: user.id, createdAt: { gte: since } },
     });
-    if (
-      own >= 50 ||
-      (await tx.aiAttempt.count({ where: { createdAt: { gte: since } } })) >=
-        200
-    )
-      fail(429, "今日提问额度已用完");
+    if (own >= 50)
+      fail(429, "你今日的 50 次全局提问额度已用完，明日零点自动重置");
     if (
       (await tx.aiAttempt.count({
         where: { status: "PENDING", leaseUntil: { gt: new Date() } },

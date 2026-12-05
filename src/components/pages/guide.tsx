@@ -31,9 +31,9 @@ const PILLARS = [
   },
   {
     icon: Sparkles,
-    tag: "NOTEBOOK WORKSPACE",
-    title: "同科多源 Notebook 伴读工作台",
-    desc: "在「Notebook 伴读」选定单门科目，支持中栏实时预览一份文档、同时勾选最多 10 份同科文本来源联合问答，点击依据即可跳转定位原页。",
+    tag: "DEEPSEEK V4.1F 1017",
+    title: "DeepSeek V4.1f 1017 满血模型伴读",
+    desc: "在「Notebook 伴读」选定单门科目，同屏预览原文并从提问框旁按需勾选最多 10 份同科文本来源联合问答，点击依据即可跳回原页核对。",
   },
   {
     icon: Zap,
@@ -226,10 +226,10 @@ export function GuidePage({
           <div className="guide-tip-card">
             <div className="guide-tip-title">
               <FileText size={17} />
-              <strong>在线阅读与 AI 伴读</strong>
+              <strong>在线阅读与满血模型额度说明</strong>
             </div>
             <p>
-              支持 <strong>PDF、EPUB、DOCX、TXT 与常见图片</strong> 在线阅读并自动同步进度。首次打开十兆以上的大型 PDF 时，浏览器会按需拉取页面数据并渲染，稍等数秒即可流畅翻页；也可直接点击「下载原文件」离线使用。
+              支持 <strong>PDF、EPUB、DOCX、TXT 与常见图片</strong> 在线阅读与进度同步；Notebook 伴读接入 <strong>DeepSeek V4.1f 1017 满血模型</strong>，由于满血模型 API 推理费用由个人承担且全站无广告免费开放，每位同学设置 <strong>每天全局 50 次</strong> 提问上限（零点重置），防止刷量并保障所有同学稳定可用。
             </p>
           </div>
           <div className="guide-tip-card">
