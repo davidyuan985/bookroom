@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import {
   BookOpen,
   LayoutGrid,
@@ -111,7 +111,33 @@ export function Bookroom() {
     [logoutError, setLogoutError] = useState(""),
     [quickQuery, setQuickQuery] = useState(""),
     [theme, setTheme] = useState<"light" | "dark">("light");
+  const popoversRef = useRef<HTMLDivElement>(null);
   const user = me.data?.user;
+
+  useEffect(() => {
+    if (!noticeOpen && !guideOpen) return;
+    function handleKey(e: KeyboardEvent) {
+      if (e.key === "Escape") {
+        setNoticeOpen(false);
+        setGuideOpen(false);
+      }
+    }
+    function handlePointer(e: PointerEvent) {
+      if (
+        popoversRef.current &&
+        !popoversRef.current.contains(e.target as Node)
+      ) {
+        setNoticeOpen(false);
+        setGuideOpen(false);
+      }
+    }
+    window.addEventListener("keydown", handleKey);
+    document.addEventListener("pointerdown", handlePointer);
+    return () => {
+      window.removeEventListener("keydown", handleKey);
+      document.removeEventListener("pointerdown", handlePointer);
+    };
+  }, [noticeOpen, guideOpen]);
 
   useEffect(() => {
     try {
@@ -363,7 +389,7 @@ export function Bookroom() {
           <span className="breadcrumb">
             我们的书房 <span>/</span> <strong>{active}</strong>
           </span>
-          <div className="topbar-actions">
+          <div className="topbar-actions" ref={popoversRef}>
             <form
               className="topbar-search"
               onSubmit={(e) => {

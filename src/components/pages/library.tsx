@@ -4,7 +4,6 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
 import {
   BookOpen,
-  CalendarDays,
   Check,
   Plus,
   Quote as QuoteIcon,
@@ -12,7 +11,6 @@ import {
   Users,
   MessageCircle,
   ArrowUpRight,
-  Compass,
   Clock,
   HeartHandshake,
 } from "lucide-react";
@@ -213,18 +211,6 @@ export function Dashboard({ user }: { user: User }) {
         eyebrow="TODAY IN OUR READING ROOM"
         title={`${greeting}，${user.nickname}。`}
         description="读一点，想一点，也和同学分享一点。"
-        action={
-          <div className="page-title-actions">
-            <Link href="/guide" className="button secondary">
-              <Compass size={16} />
-              发布页与指南
-            </Link>
-            <Link href="/checkins" className="button secondary">
-              <CalendarDays size={17} />
-              记录今天
-            </Link>
-          </div>
-        }
       />
       <div className="dashboard-columns">
         <div className="dashboard-primary">
