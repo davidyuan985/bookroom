@@ -427,12 +427,15 @@ export function UploadPage() {
               />
             </Field>
             <div className="form-columns">
-              <Field label="所属一级学科（留空则作为一级学科）">
+              <Field label="所属学科大类">
                 <select
                   value={newCourseParentId}
+                  required
                   onChange={(e) => setNewCourseParentId(e.target.value)}
                 >
-                  <option value="">无（设为一级学科）</option>
+                  <option value="" disabled>
+                    请选择所属学科大类
+                  </option>
                   {(courses.data?.items ?? [])
                     .filter((c) => !c.parentId)
                     .map((c) => (

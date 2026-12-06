@@ -933,10 +933,25 @@ export function CoursesPage() {
     [error, setError] = useState(""),
     [busy, setBusy] = useState("");
   const allItems = courses.data?.items ?? [];
-  const followedCourses = allItems.filter((c) => c.followed);
-  const unfollowedCourses = allItems.filter((c) => !c.parentId && !c.followed);
+  const itemById = new Map(allItems.map((item) => [item.id, item]));
+  const followedCourses = allItems.filter((c) => c.followed && Boolean(c.parentId));
+  const categoryCourses = allItems.filter((c) => !c.parentId);
+
+  async function toggleFollow(courseId: string) {
+    setBusy(courseId);
+    setError("");
+    try {
+      await mutate(`/courses/${courseId}/follow`);
+      refresh();
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy("");
+    }
+  }
 
   function renderCourseCard(c: Course) {
+    const isSubcourse = Boolean(c.parentId);
     return (
       <section className="course-card" key={c.id}>
         <div className="course-card-head">
@@ -947,50 +962,55 @@ export function CoursesPage() {
             {c.parent
               ? `${c.parent.name} · 分科`
               : c.children?.length
-                ? `一级学科 · ${c.children.length} 个分科`
-                : "科目"}
+                ? `学科大类 · ${c.children.length} 个科目`
+                : "学科大类 · 暂无科目"}
           </span>
         </div>
         <h2>{c.name}</h2>
         <p>{c.description || "一起整理资料，也一起解决问题。"}</p>
         {c.children && c.children.length > 0 && (
           <div className="subcourse-chips" aria-label="下属分科">
-            {c.children.map((sub) => (
-              <Link
-                key={sub.id}
-                href={`/courses/${sub.id}`}
-                className="subcourse-chip"
-              >
-                <CourseIcon iconKey={sub.iconKey} size={13} />
-                <span>{sub.name}</span>
-                <small>{sub.resourceCount}</small>
-              </Link>
-            ))}
+            {c.children.map((sub) => {
+              const fullSub = itemById.get(sub.id);
+              const subFollowed = Boolean(fullSub?.followed);
+              return (
+                <div
+                  key={sub.id}
+                  className={`subcourse-chip-wrap ${subFollowed ? "followed" : ""}`}
+                >
+                  <Link href={`/courses/${sub.id}`} className="subcourse-chip">
+                    <CourseIcon iconKey={sub.iconKey} size={13} />
+                    <span>{sub.name}</span>
+                    <small>{sub.resourceCount}</small>
+                  </Link>
+                  <button
+                    type="button"
+                    className={`subcourse-follow-btn ${subFollowed ? "active" : ""}`}
+                    disabled={busy === sub.id}
+                    aria-label={subFollowed ? `取消关注 ${sub.name}` : `关注 ${sub.name}`}
+                    onClick={() => toggleFollow(sub.id)}
+                  >
+                    {subFollowed ? "已关注" : "+关注"}
+                  </button>
+                </div>
+              );
+            })}
           </div>
         )}
         <span className="muted">{c.resourceCount} 份资料</span>
         <div className="course-actions">
           <Link className="button secondary" href={`/courses/${c.id}`}>
-            查看资料
+            {isSubcourse ? "查看资料" : "浏览大类"}
           </Link>
-          <button
-            className={`button ${c.followed ? "secondary" : ""}`}
-            disabled={busy === c.id}
-            onClick={async () => {
-              setBusy(c.id);
-              setError("");
-              try {
-                await mutate(`/courses/${c.id}/follow`);
-                refresh();
-              } catch (e) {
-                setError((e as Error).message);
-              } finally {
-                setBusy("");
-              }
-            }}
-          >
-            {c.followed ? "已关注" : "关注课程"}
-          </button>
+          {isSubcourse && (
+            <button
+              className={`button ${c.followed ? "secondary" : ""}`}
+              disabled={busy === c.id}
+              onClick={() => toggleFollow(c.id)}
+            >
+              {c.followed ? "已关注" : "关注科目"}
+            </button>
+          )}
         </div>
       </section>
     );
@@ -1046,16 +1066,16 @@ export function CoursesPage() {
               placeholder="例如：线性代数"
             />
           </Field>
-          <Field label="所属一级学科（选填，留空则作为一级学科/独立科目）">
-            <select name="parentId" defaultValue="">
-              <option value="">无（作为一级学科 / 独立科目）</option>
-              {courses.data?.items
-                .filter((c) => !c.parentId)
-                .map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.name}
-                  </option>
-                ))}
+          <Field label="所属学科大类">
+            <select name="parentId" required defaultValue="">
+              <option value="" disabled>
+                请选择所属学科大类
+              </option>
+              {categoryCourses.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.name}
+                </option>
+              ))}
             </select>
           </Field>
           <Field label="学科图标">
@@ -1100,7 +1120,7 @@ export function CoursesPage() {
               </div>
             ) : (
               <div className="courses-empty-followed">
-                <p>还没有关注的科目呢，点击下方卡片里的「关注课程」即可加入。</p>
+                <p>还没有关注的科目呢，在下方学科大类里点击具体小类旁的「+关注」即可加入。</p>
               </div>
             )}
           </section>
@@ -1108,18 +1128,18 @@ export function CoursesPage() {
           <section>
             <div className="section-title">
               <h2>
-                更多科目
+                学科大类与全部科目
                 <span className="tiny-label">
-                  ALL SUBJECTS · {unfollowedCourses.length}
+                  CATEGORIES · {categoryCourses.length}
                 </span>
               </h2>
             </div>
-            {unfollowedCourses.length ? (
+            {categoryCourses.length ? (
               <div className={`course-grid view-${viewSize}`}>
-                {unfollowedCourses.map(renderCourseCard)}
+                {categoryCourses.map(renderCourseCard)}
               </div>
             ) : (
-              <p className="muted">全部一级学科都已关注，可点击上方卡片进入或切换分科。</p>
+              <p className="muted">暂无学科大类，可点击右上角「创建科目」添加。</p>
             )}
           </section>
         </div>

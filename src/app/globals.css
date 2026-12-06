@@ -6302,3 +6302,52 @@ html[data-theme="dark"] .guide-popover-sublinks a {
   accent-color: #4f6f46;
   cursor: pointer;
 }
+
+.subcourse-chip-wrap {
+  display: inline-flex;
+  align-items: center;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--paper);
+  overflow: hidden;
+}
+.subcourse-chip-wrap .subcourse-chip {
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+.subcourse-follow-btn {
+  border: 0;
+  border-left: 1px solid var(--line);
+  background: var(--sage);
+  color: #3c5736;
+  padding: 4px 9px;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+.subcourse-follow-btn:hover:not(:disabled) {
+  background: #dce8d4;
+}
+.subcourse-follow-btn.active {
+  background: #eaf0e4;
+  color: #5b6d54;
+}
+html[data-theme="dark"] .subcourse-chip-wrap {
+  background: var(--surface-2);
+  border-color: var(--line);
+}
+html[data-theme="dark"] .subcourse-follow-btn {
+  background: #233021;
+  color: #cfe0c7;
+  border-left-color: var(--line);
+}
+html[data-theme="dark"] .subcourse-follow-btn:hover:not(:disabled) {
+  background: #2e402b;
+}
+html[data-theme="dark"] .subcourse-follow-btn.active {
+  background: #1a2419;
+  color: #8fa389;
+}

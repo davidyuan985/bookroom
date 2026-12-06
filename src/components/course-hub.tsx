@@ -144,33 +144,35 @@ export function CourseHubPage({ id, user }: { id: string; user: User }) {
             科目设置与别名
           </a>
         )}
-        <button
-          className="button secondary"
-          disabled={busy}
-          onClick={async () => {
-            setBusy(true);
-            try {
-              await mutate(`/courses/${id}/follow`);
-              refresh();
-            } catch (e) {
-              setError((e as Error).message);
-            } finally {
-              setBusy(false);
-            }
-          }}
-        >
-          {c.followed ? (
-            <>
-              <Check size={16} />
-              已关注
-            </>
-          ) : (
-            <>
-              <Bookmark size={16} />
-              关注课程
-            </>
-          )}
-        </button>
+        {Boolean(c.parentId) && (
+          <button
+            className="button secondary"
+            disabled={busy}
+            onClick={async () => {
+              setBusy(true);
+              try {
+                await mutate(`/courses/${id}/follow`);
+                refresh();
+              } catch (e) {
+                setError((e as Error).message);
+              } finally {
+                setBusy(false);
+              }
+            }}
+          >
+            {c.followed ? (
+              <>
+                <Check size={16} />
+                已关注
+              </>
+            ) : (
+              <>
+                <Bookmark size={16} />
+                关注课程
+              </>
+            )}
+          </button>
+        )}
       </div>
       {!!c.aliases?.length && (
         <p className="muted">也可以搜索：{c.aliases.join("、")}</p>
