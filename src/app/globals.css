@@ -6262,3 +6262,19 @@ html[data-theme="dark"] .guide-popover-badge {
 html[data-theme="dark"] .guide-popover-sublinks a {
   color: #a8c79d;
 }
+
+.anonymous-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  color: var(--muted);
+  cursor: pointer;
+  user-select: none;
+}
+.anonymous-toggle input[type="checkbox"] {
+  width: 15px;
+  height: 15px;
+  accent-color: #4f6f46;
+  cursor: pointer;
+}

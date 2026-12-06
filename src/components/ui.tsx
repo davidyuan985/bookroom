@@ -253,10 +253,11 @@ export function TopicRow({ topic }: { topic: Topic }) {
   return (
     <div className="topic-row">
       <Link className="topic-row-main-link" href={`/topics/${topic.id}`}>
-        <Avatar name={topic.author.nickname} />
+        <Avatar name={topic.anonymous ? "匿" : topic.author.nickname} />
         <div className="topic-row-main">
           <div className="inline-meta">
-            <span>{topic.author.nickname}</span>
+            <span>{topic.anonymous ? "匿名同学" : topic.author.nickname}</span>
+            {topic.anonymous && <span className="badge">匿名</span>}
             <span>{topic.course?.name || categories[topic.category]}</span>
             <span>{dateText(topic.createdAt)}</span>
           </div>

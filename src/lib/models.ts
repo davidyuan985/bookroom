@@ -56,6 +56,8 @@ export type Resource = {
   status: string;
   visibility?: ScopedVisibility;
   audienceIds?: string[];
+  anonymous?: boolean;
+  isMine?: boolean;
   createdAt: string;
   publishedAt: string | null;
   bookmarked: boolean;
@@ -199,6 +201,8 @@ export type Topic = {
   resolved: boolean;
   visibility?: ScopedVisibility;
   audienceIds?: string[];
+  anonymous?: boolean;
+  isMine?: boolean;
   createdAt: string;
   author: { id: string; username: string; nickname: string };
   commentCount: number;
@@ -207,6 +211,8 @@ export type Comment = {
   id: string;
   content: string;
   createdAt: string;
+  anonymous?: boolean;
+  isMine?: boolean;
   deleted: boolean;
   author: { id: string; username: string; nickname: string };
   parentId: string | null;

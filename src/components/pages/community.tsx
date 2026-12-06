@@ -385,7 +385,9 @@ export function TopicPage({ id, user }: { id: string; user: User }) {
   if (topic.loading && !topic.data) return <Loading />;
   if (!topic.data) return <ErrorBox message={topic.error} />;
   const t = topic.data;
-  const canManage = t.author.id === user.id || user.role === "ADMIN";
+  const canManage = Boolean(
+    t.isMine || t.author.id === user.id || user.role === "ADMIN",
+  );
   return (
     <>
       <Link href="/topics" className="back-link">
@@ -395,6 +397,7 @@ export function TopicPage({ id, user }: { id: string; user: User }) {
         <div className="tag-list">
           <span>{t.course?.name || categories[t.category]}</span>
           {t.resolved && <span className="resolved">已解决</span>}
+          {t.anonymous && <span>匿名发布</span>}
           {(canManage || (t.visibility && t.visibility !== "MEMBERS")) && (
             <span>
               <Lock size={12} />{" "}
@@ -404,18 +407,19 @@ export function TopicPage({ id, user }: { id: string; user: User }) {
         </div>
         <h1>{t.title}</h1>
         <div className="author-line">
-          <Avatar name={t.author.nickname} />
+          <Avatar name={t.anonymous ? "匿" : t.author.nickname} />
           <span>
-            <strong>{t.author.nickname}</strong>
+            <strong>{t.anonymous ? "匿名同学" : t.author.nickname}</strong>
             <small>
-              @{t.author.username} · {dateText(t.createdAt)}
+              {t.anonymous ? "已隐藏作者身份" : `@${t.author.username}`} ·{" "}
+              {dateText(t.createdAt)}
             </small>
           </span>
         </div>
         <div className="prose-text">{t.content}</div>
         <div className="topic-detail-actions">
           {(t.category === "QUESTION" || t.category === "MATERIAL_REQUEST") &&
-            (t.author.id === user.id || user.role === "ADMIN") && (
+            canManage && (
               <button
                 className="button secondary small"
                 onClick={async () => {
@@ -546,6 +550,7 @@ export function PublishPage() {
     }>({ visibility: "MEMBERS", audienceIds: [] });
   const router = useRouter(),
     courses = useApi<{ items: Course[] }>("/courses?limit=50"),
+    [anonymous, setAnonymous] = useState(false),
     [error, setError] = useState(""),
     [busy, setBusy] = useState(false);
   async function submit(e: FormEvent<HTMLFormElement>) {
@@ -560,6 +565,7 @@ export function PublishPage() {
         category: f.get("category"),
         visibility: visState.visibility,
         audienceIds: visState.audienceIds,
+        anonymous,
         ...(f.get("courseId") ? { courseId: f.get("courseId") } : {}),
         ...(category === "MATERIAL_REQUEST"
           ? { requestedType: f.get("requestedType"), term: f.get("term") }
@@ -654,6 +660,14 @@ export function PublishPage() {
             audienceIds={visState.audienceIds}
             onChange={setVisState}
           />
+          <label className="anonymous-toggle">
+            <input
+              type="checkbox"
+              checked={anonymous}
+              onChange={(e) => setAnonymous(e.target.checked)}
+            />
+            <span>匿名发布（隐藏我的昵称与个人主页，仍可由本人编辑或删除）</span>
+          </label>
           <ErrorBox message={error} />
           <div className="form-footer">
             <span>{visibilityLabels[visState.visibility]}。</span>
@@ -707,6 +721,7 @@ function Comments({
       `/comments?targetType=${targetType}&targetId=${targetId}&offset=${offset}${anchor ? `&anchor=${encodeURIComponent(anchor)}` : ""}`,
     ),
     [content, setContent] = useState(""),
+    [anonymous, setAnonymous] = useState(false),
     [reply, setReply] = useState<{ id: string; name: string } | null>(null),
     [error, setError] = useState(""),
     [busy, setBusy] = useState(false);
@@ -736,10 +751,12 @@ function Comments({
         targetType,
         targetId,
         content,
+        anonymous,
         ...(reply ? { parentId: reply.id } : {}),
         ...(attached ? { attachedResourceId: attached } : {}),
       });
       setContent("");
+      setAnonymous(false);
       setAttached("");
       setShowAttach(false);
       setReply(null);
@@ -752,13 +769,18 @@ function Comments({
     }
   }
   function commentItem(c: Comment, root: string) {
+    const canDelete = Boolean(
+      c.isMine || c.author.id === user.id || user.role === "ADMIN",
+    );
     return (
       <div className="comment" id={`comment-${c.id}`} key={c.id}>
-        <Avatar name={c.author.nickname} small />
+        <Avatar name={c.anonymous ? "匿" : c.author.nickname} small />
         <div className="comment-body">
           <div className="inline-meta">
-            <strong>{c.author.nickname}</strong>
-            <span>@{c.author.username}</span>
+            <strong>{c.anonymous ? "匿名同学" : c.author.nickname}</strong>
+            <span>
+              {c.anonymous ? "匿名回应" : `@${c.author.username}`}
+            </span>
             <span>{dateText(c.createdAt)}</span>
           </div>
           <p className={c.deleted ? "muted" : ""}>
@@ -785,7 +807,7 @@ function Comments({
                 <CornerDownRight size={13} />
                 回复
               </button>
-              {(c.author.id === user.id || user.role === "ADMIN") && (
+              {canDelete && (
                 <button
                   className="text-button muted"
                   onClick={async () => {
@@ -919,7 +941,14 @@ function Comments({
           </div>
         )}
         <div className="form-footer">
-          <span>尊重不同的理解，让讨论保持友善。</span>
+          <label className="anonymous-toggle">
+            <input
+              type="checkbox"
+              checked={anonymous}
+              onChange={(e) => setAnonymous(e.target.checked)}
+            />
+            <span>匿名回复</span>
+          </label>
           <button className="button" disabled={busy}>
             {busy ? "发送中…" : "发送回应"}
           </button>

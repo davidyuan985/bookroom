@@ -30,17 +30,27 @@ const topicSelect = {
   resolved: true,
   visibility: true,
   audienceIds: true,
+  anonymous: true,
+  authorId: true,
   createdAt: true,
   author,
   _count: { select: { comments: { where: { deleted: false } } } },
 } as const;
-function topicDto({
-  _count,
-  ...topic
-}: Prisma.TopicGetPayload<{ select: typeof topicSelect }>) {
+function topicDto(
+  {
+    _count,
+    authorId,
+    ...topic
+  }: Prisma.TopicGetPayload<{ select: typeof topicSelect }>,
+  viewer?: Member,
+) {
   return {
     ...topic,
     ...visibilityToDto(topic),
+    author: topic.anonymous
+      ? { id: "anonymous", username: "anonymous", nickname: "匿名同学" }
+      : topic.author,
+    isMine: viewer ? authorId === viewer.id : false,
     commentCount: _count.comments,
   };
 }
@@ -79,6 +89,7 @@ export async function notify(
   recipients: string[],
   courseId?: string | null,
   scope?: ScopedAccessItem,
+  anonymous = false,
 ) {
   if (scope?.visibility === "PRIVATE") return;
   const names = [
@@ -105,7 +116,7 @@ export async function notify(
     await tx.notification.createMany({
       data: allowedUsers.map((recipient) => ({
         userId: recipient.id,
-        text: user.nickname + message,
+        text: (anonymous ? "匿名同学" : user.nickname) + message,
         href,
       })),
     });
@@ -158,7 +169,7 @@ export async function community(
             take: limit(url),
             orderBy: [{ createdAt: "desc" }, { id: "desc" }],
           })
-        ).map(topicDto),
+        ).map((t) => topicDto(t, user)),
       });
     }
     case "GET /topics/:id": {
@@ -170,7 +181,7 @@ export async function community(
         !topic ||
         !canAccessScopedItem(
           {
-            authorId: topic.author.id,
+            authorId: topic.authorId,
             visibility: topic.visibility,
             audienceIds: topic.audienceIds,
           },
@@ -178,7 +189,7 @@ export async function community(
         )
       )
         missing();
-      return json(topicDto(topic));
+      return json(topicDto(topic, user));
     }
     case "POST /topics": {
       const data = await body(
@@ -193,6 +204,7 @@ export async function community(
             term: z.string().max(100).optional(),
             visibility: visibilitySchema.optional(),
             audienceIds: audienceIdsSchema.optional(),
+            anonymous: z.boolean().optional(),
           })
           .strict(),
       );
@@ -205,6 +217,7 @@ export async function community(
               ...data,
               visibility: data.visibility ?? "MEMBERS",
               audienceIds: data.audienceIds ?? [],
+              anonymous: Boolean(data.anonymous),
               authorId: user.id,
             },
             select: topicSelect,
@@ -222,8 +235,9 @@ export async function community(
               visibility: topic.visibility,
               audienceIds: topic.audienceIds,
             },
+            topic.anonymous,
           );
-          return topicDto(topic);
+          return topicDto(topic, user);
         }),
       );
     }
@@ -237,6 +251,7 @@ export async function community(
             content: textField(20000).optional(),
             visibility: visibilitySchema.optional(),
             audienceIds: audienceIdsSchema.optional(),
+            anonymous: z.boolean().optional(),
           })
           .strict(),
       );
@@ -254,6 +269,7 @@ export async function community(
             data,
             select: topicSelect,
           }),
+          user,
         ),
       );
     }
@@ -276,7 +292,7 @@ export async function community(
       return json(
         await writeTransaction(async (tx) => {
           await targetOwner(tx, target, user);
-          return commentPage(tx, relation(target), url);
+          return commentPage(tx, relation(target), url, user);
         }, {}),
       );
     }
@@ -288,6 +304,7 @@ export async function community(
             parentId: id.nullish(),
             content: textField(10000),
             attachedResourceId: id.nullish(),
+            anonymous: z.boolean().optional(),
           })
           .strict(),
       );
@@ -344,6 +361,7 @@ export async function community(
               parentId,
               attachedResourceId: data.attachedResourceId,
               content: data.content,
+              anonymous: Boolean(data.anonymous),
               authorId: user.id,
             },
             select: commentSelect,
@@ -362,8 +380,9 @@ export async function community(
             recipients,
             undefined,
             targetScope,
+            comment.anonymous,
           );
-          return commentDto(comment);
+          return commentDto(comment, user);
         }),
       );
     }

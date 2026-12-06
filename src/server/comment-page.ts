@@ -4,22 +4,32 @@ import type { Tx } from "./db";
 import { id, limit } from "./http";
 import { missing } from "./errors";
 
+import type { Member } from "./auth";
+
 export const commentSelect = {
   id: true,
   parentId: true,
   content: true,
   attachedResource: { select: { id: true, title: true, status: true } },
   createdAt: true,
+  anonymous: true,
   deleted: true,
+  authorId: true,
   author: { select: { id: true, username: true, nickname: true } },
 } as const;
 
 type Row = Prisma.CommentGetPayload<{ select: typeof commentSelect }>;
-type Comment = Row & { replies: Comment[] };
+type Comment = Omit<Row, "authorId"> & { isMine: boolean; replies: Comment[] };
 
-export function commentDto(row: Row): Comment {
+export function commentDto(row: Row, viewer?: Member): Comment {
+  const { authorId, ...rest } = row;
+  const isMine = viewer ? authorId === viewer.id : false;
   return {
-    ...row,
+    ...rest,
+    author: row.anonymous
+      ? { id: "anonymous", username: "anonymous", nickname: "匿名同学" }
+      : row.author,
+    isMine,
     attachedResource:
       !row.deleted && row.attachedResource?.status === "PUBLISHED"
         ? row.attachedResource
@@ -33,6 +43,7 @@ export async function commentPage(
   tx: Tx,
   where: Prisma.CommentWhereInput,
   url: URL,
+  viewer?: Member,
 ) {
   const pageSize = limit(url);
   let offset = z.coerce
@@ -93,7 +104,7 @@ export async function commentPage(
     (a, b) =>
       a.createdAt.getTime() - b.createdAt.getTime() || a.id.localeCompare(b.id),
   );
-  const nodes = new Map(rows.map((row) => [row.id, commentDto(row)]));
+  const nodes = new Map(rows.map((row) => [row.id, commentDto(row, viewer)]));
   const items: Comment[] = [];
   for (const node of nodes.values()) {
     if (node.parentId) nodes.get(node.parentId)?.replies.push(node);

@@ -190,13 +190,17 @@ describe.skipIf(!run)(
 
     afterAll(async () => {
       process.env.DATA_DIR = previousDataDir;
-      await db.topic.deleteMany({ where: { id: { in: createdTopicIds } } });
+      const userIds = [aliceId, bobId, charlieId, adminId].filter(Boolean);
+      await db.comment.deleteMany({ where: { authorId: { in: userIds } } });
+      await db.topic.deleteMany({
+        where: { OR: [{ id: { in: createdTopicIds } }, { authorId: { in: userIds } }] },
+      });
       await db.resource.deleteMany({ where: { id: { in: createdResourceIds } } });
       await db.course.deleteMany({
         where: { id: { in: [mathCourseId, physCourseId].filter(Boolean) } },
       });
       await db.user.deleteMany({
-        where: { id: { in: [aliceId, bobId, charlieId, adminId].filter(Boolean) } },
+        where: { id: { in: userIds } },
       });
       if (dataDir) await rm(dataDir, { recursive: true, force: true });
     });
@@ -501,6 +505,81 @@ describe.skipIf(!run)(
         await callAs(aliceCookie, "notifications")
       ).json() as { items: { read: boolean }[] };
       expect(afterNotifs.items.every((n) => !n.read)).toBe(true);
+    });
+
+    it("supports anonymous topic and comment publishing while preserving owner management", async () => {
+      const anonTopicRes = await callAs(aliceCookie, "topics", "POST", {
+        title: "匿名提问：考试重点怎么复习",
+        content: "请问第3章证明题会考吗？",
+        category: "QUESTION",
+        anonymous: true,
+      });
+      expect(anonTopicRes.status).toBe(200);
+      const created = (await anonTopicRes.json()) as {
+        id: string;
+        anonymous: boolean;
+        isMine: boolean;
+        author: { id: string; nickname: string; username: string };
+      };
+      expect(created.anonymous).toBe(true);
+      expect(created.isMine).toBe(true);
+      expect(created.author).toEqual({
+        id: "anonymous",
+        username: "anonymous",
+        nickname: "匿名同学",
+      });
+
+      // Bob views the anonymous topic: author stays masked and isMine is false
+      const bobTopicRes = await callAs(bobCookie, `topics/${created.id}`);
+      expect(bobTopicRes.status).toBe(200);
+      const bobTopic = (await bobTopicRes.json()) as typeof created;
+      expect(bobTopic.isMine).toBe(false);
+      expect(bobTopic.author.nickname).toBe("匿名同学");
+      expect(bobTopic.author.id).toBe("anonymous");
+
+      // Bob posts an anonymous comment
+      const anonCommentRes = await callAs(bobCookie, "comments", "POST", {
+        targetType: "TOPIC",
+        targetId: created.id,
+        content: "课后习题第4题很关键。",
+        anonymous: true,
+      });
+      expect(anonCommentRes.status).toBe(200);
+      const anonComment = (await anonCommentRes.json()) as {
+        id: string;
+        anonymous: boolean;
+        isMine: boolean;
+        author: { id: string; nickname: string };
+      };
+      expect(anonComment.anonymous).toBe(true);
+      expect(anonComment.isMine).toBe(true);
+      expect(anonComment.author.nickname).toBe("匿名同学");
+
+      // Alice sees Bob's comment masked
+      const commentsListRes = await callAs(
+        aliceCookie,
+        `comments?targetType=TOPIC&targetId=${created.id}`,
+      );
+      const commentsList = (await commentsListRes.json()) as {
+        items: (typeof anonComment)[];
+      };
+      expect(commentsList.items[0]?.isMine).toBe(false);
+      expect(commentsList.items[0]?.author.nickname).toBe("匿名同学");
+
+      // Alice can still resolve and delete her own anonymous topic
+      const resolveRes = await callAs(
+        aliceCookie,
+        `topics/${created.id}`,
+        "PATCH",
+        { resolved: true },
+      );
+      expect(resolveRes.status).toBe(200);
+      const delRes = await callAs(
+        aliceCookie,
+        `topics/${created.id}`,
+        "DELETE",
+      );
+      expect(delRes.status).toBe(200);
     });
   },
 );
