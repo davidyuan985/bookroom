@@ -412,33 +412,6 @@ export function Dashboard({ user }: { user: User }) {
               </div>
             </section>
           )}
-          <section className="guide-banner" aria-label="站点发布页与使用指南入口">
-            <div className="guide-banner-main">
-              <span className="guide-banner-badge">
-                <Compass size={14} />
-                站点发布页 · 使用指南
-              </span>
-              <h2>校内课程资料沉淀库：无广告、免限速、AI 伴读溯源</h2>
-              <p>
-                汇集课程课件、历年真题、实验讲义与经典书目，支持二级学科归档、Notebook 伴读、原文件直下与批量打包下载。
-              </p>
-              <div className="guide-banner-pills">
-                <span>二级科目归档</span>
-                <span>Notebook 同科伴读</span>
-                <span>原件直下 · 批量打包</span>
-                <span>校内同学互助</span>
-              </div>
-            </div>
-            <div className="guide-banner-cta">
-              <Link href="/guide" className="button">
-                查看发布页与使用指南
-                <ArrowUpRight size={16} />
-              </Link>
-              <Link href="/notebook" className="guide-banner-sublink">
-                打开 Notebook 伴读工作台
-              </Link>
-            </div>
-          </section>
           {peerMembers.length > 0 && (
             <section className="dashboard-members-strip">
               <SectionTitle

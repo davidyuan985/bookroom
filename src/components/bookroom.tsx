@@ -21,6 +21,9 @@ import {
   Moon,
   Sun,
   Users,
+  ChevronDown,
+  ChevronRight,
+  ArrowUpRight,
 } from "lucide-react";
 import { clearApiCache, mutate, refresh, useApi } from "@/lib/api";
 import { User, Notice } from "@/lib/models";
@@ -59,11 +62,52 @@ const navigation = [
   { href: "/guide", label: "发布与指南", icon: Compass },
   { href: "/qa", label: "常见问题 Q&A", icon: HelpCircle },
 ];
+
+const navGroups = [
+  {
+    id: "study",
+    label: "资料与学习",
+    icon: Library,
+    items: [
+      { href: "/materials", label: "课程资料", icon: Library },
+      { href: "/books", label: "书籍与文章", icon: BookOpen },
+      { href: "/general", label: "通用资源", icon: Library },
+      { href: "/courses", label: "科目与复习", icon: BookOpen },
+      { href: "/notebook", label: "Notebook 伴读", icon: Sparkles },
+    ],
+  },
+  {
+    id: "community",
+    label: "同学与互动",
+    icon: Users,
+    items: [
+      { href: "/topics", label: "交流广场", icon: MessagesSquare },
+      { href: "/users", label: "同学与轨迹", icon: Users },
+      { href: "/checkins", label: "成长记录", icon: CalendarDays },
+    ],
+  },
+  {
+    id: "help",
+    label: "发布与帮助",
+    icon: Compass,
+    items: [
+      { href: "/guide", label: "发布与指南", icon: Compass },
+      { href: "/qa", label: "常见问题 Q&A", icon: HelpCircle },
+    ],
+  },
+] as const;
+
 export function Bookroom() {
   const me = useApi<{ user: User }>("/me"),
     path = usePathname(),
     router = useRouter();
   const [noticeOpen, setNoticeOpen] = useState(false),
+    [guideOpen, setGuideOpen] = useState(false),
+    [openGroups, setOpenGroups] = useState<Record<string, boolean>>({
+      study: true,
+      community: true,
+      help: false,
+    }),
     [logoutError, setLogoutError] = useState(""),
     [quickQuery, setQuickQuery] = useState(""),
     [theme, setTheme] = useState<"light" | "dark">("light");
@@ -197,21 +241,66 @@ export function Bookroom() {
         </Link>
         <p className="nav-label">我们的空间</p>
         <nav aria-label="主要导航">
-          {navigation.map(({ href, label, icon: Icon }) => (
-            <Link
-              key={href}
-              href={href}
-              className={
-                (href === "/" ? path === "/" : path.startsWith(href))
-                  ? "nav-item active"
-                  : "nav-item"
-              }
-            >
-              <Icon size={19} strokeWidth={1.6} />
-              {label}
-              {href === "/" && <span className="nav-dot" />}
-            </Link>
-          ))}
+          <Link
+            href="/"
+            className={path === "/" ? "nav-item active" : "nav-item"}
+          >
+            <LayoutGrid size={19} strokeWidth={1.6} />
+            今日书房
+            <span className="nav-dot" />
+          </Link>
+          {navGroups.map((group) => {
+            const GroupIcon = group.icon;
+            const hasActiveChild = group.items.some((item) =>
+              path.startsWith(item.href),
+            );
+            const isOpen = openGroups[group.id] || hasActiveChild;
+            return (
+              <div key={group.id} className="nav-group">
+                <button
+                  type="button"
+                  className={
+                    hasActiveChild
+                      ? "nav-group-toggle active"
+                      : "nav-group-toggle"
+                  }
+                  aria-expanded={isOpen}
+                  onClick={() =>
+                    setOpenGroups((prev) => ({
+                      ...prev,
+                      [group.id]: !isOpen,
+                    }))
+                  }
+                >
+                  <GroupIcon size={17} strokeWidth={1.6} />
+                  <span>{group.label}</span>
+                  {isOpen ? (
+                    <ChevronDown size={14} className="nav-group-chevron" />
+                  ) : (
+                    <ChevronRight size={14} className="nav-group-chevron" />
+                  )}
+                </button>
+                {isOpen && (
+                  <div className="nav-sublist">
+                    {group.items.map(({ href, label, icon: Icon }) => (
+                      <Link
+                        key={href}
+                        href={href}
+                        className={
+                          path.startsWith(href)
+                            ? "nav-item sub active"
+                            : "nav-item sub"
+                        }
+                      >
+                        <Icon size={16} strokeWidth={1.6} />
+                        {label}
+                      </Link>
+                    ))}
+                  </div>
+                )}
+              </div>
+            );
+          })}
         </nav>
         {canUpload && (
           <Link href="/uploads" className="button compose">
@@ -313,10 +402,64 @@ export function Bookroom() {
             </span>
             <div className="notice-anchor">
               <button
+                type="button"
+                className="topbar-guide-btn"
+                aria-label="发布页与使用指南"
+                aria-expanded={guideOpen}
+                onClick={() => {
+                  setGuideOpen((prev) => !prev);
+                  setNoticeOpen(false);
+                }}
+              >
+                <Compass size={15} />
+                <span>发布与指南</span>
+              </button>
+              {guideOpen && (
+                <div className="notice-panel guide-popover">
+                  <div className="guide-popover-badge">
+                    <Compass size={13} />
+                    <span>站点发布页 · 使用指南</span>
+                  </div>
+                  <h3>校内课程资料沉淀库</h3>
+                  <p className="muted">
+                    无广告、免限速、AI 伴读溯源。支持二级学科归档、Notebook 同科伴读、原文件直下与资料包一键打包。
+                  </p>
+                  <div className="guide-popover-pills">
+                    <span>二级科目归档</span>
+                    <span>AI 伴读溯源</span>
+                    <span>原件直下·打包</span>
+                    <span>同学轨迹互助</span>
+                  </div>
+                  <div className="guide-popover-links">
+                    <Link
+                      href="/guide"
+                      className="button"
+                      onClick={() => setGuideOpen(false)}
+                    >
+                      查看完整发布页与指南
+                      <ArrowUpRight size={14} />
+                    </Link>
+                    <div className="guide-popover-sublinks">
+                      <Link href="/qa" onClick={() => setGuideOpen(false)}>
+                        常见问题 Q&amp;A
+                      </Link>
+                      <Link href="/notebook" onClick={() => setGuideOpen(false)}>
+                        Notebook 伴读
+                      </Link>
+                    </div>
+                  </div>
+                </div>
+              )}
+            </div>
+            <div className="notice-anchor">
+              <button
                 className="icon-button"
                 aria-label="通知"
                 aria-expanded={noticeOpen}
-                onClick={() => setNoticeOpen(!noticeOpen)}
+                onClick={() => {
+                  setNoticeOpen(!noticeOpen);
+                  setGuideOpen(false);
+                }}
               >
                 <Bell size={19} />
                 {notices.data?.items.some((n) => !n.read) && (
