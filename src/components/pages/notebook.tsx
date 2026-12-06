@@ -94,10 +94,14 @@ export function NotebookPage() {
     setCourseId((followedWithRes ?? anyWithRes ?? courses[0]).id);
   }, [courseId, courses]);
 
-  const sourcesApi = useApi<{ items: NotebookSource[] }>(
+  const sourcesApi = useApi<{ course?: { id: string }; items: NotebookSource[] }>(
     courseId ? `/notebook/sources?courseId=${courseId}` : null,
   );
-  const sources = sourcesApi.data?.items ?? [];
+  const sources = useMemo(
+    () =>
+      sourcesApi.data?.course?.id === courseId ? sourcesApi.data.items : [],
+    [sourcesApi.data, courseId],
+  );
 
   const previewableSources = useMemo(
     () => sources.filter((s) => isPreviewable(s.format)),
@@ -110,7 +114,12 @@ export function NotebookPage() {
   );
 
   useEffect(() => {
-    if (!courseId || !sourcesApi.data) return;
+    if (
+      !courseId ||
+      !sourcesApi.data ||
+      sourcesApi.data.course?.id !== courseId
+    )
+      return;
     if (hydratedCourseRef.current === courseId) return;
     hydratedCourseRef.current = courseId;
 
@@ -461,7 +470,7 @@ export function NotebookPage() {
           )}
         </div>
         <div className="notebook-preview-body">
-          {sourcesApi.loading && !sourcesApi.data ? (
+          {sourcesApi.loading && sourcesApi.data?.course?.id !== courseId ? (
             <Loading />
           ) : !activeIsPreviewable ? (
             <Empty title="该科目暂无可在线预览的文档">

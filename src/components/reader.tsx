@@ -273,6 +273,8 @@ function PDFReader({ id, initial, onProgress, jumpTrigger }: ReaderProps) {
           url: `/api/files/${id}`,
           withCredentials: true,
           disableAutoFetch: true,
+          disableStream: true,
+          rangeChunkSize: 65536,
           enableXfa: false,
           cMapUrl: "/pdf-assets/cmaps/",
           standardFontDataUrl: "/pdf-assets/standard_fonts/",
