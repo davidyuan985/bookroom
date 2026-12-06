@@ -5374,6 +5374,7 @@ html[data-theme="dark"] .logout:hover {
 html[data-theme="dark"] .panel,
 html[data-theme="dark"] .side-card,
 html[data-theme="dark"] .resource-card,
+html[data-theme="dark"] .resource-detail,
 html[data-theme="dark"] .course-card,
 html[data-theme="dark"] .topic-list,
 html[data-theme="dark"] .topic-detail,
@@ -5817,6 +5818,8 @@ html[data-theme="dark"] .notebook-row-preview-btn.viewing {
 html[data-theme="dark"] .profile-shortcuts span,
 html[data-theme="dark"] .guide-lead,
 html[data-theme="dark"] .detail-description,
+html[data-theme="dark"] .detail-author,
+html[data-theme="dark"] .detail-meta,
 html[data-theme="dark"] .back-link {
   color: var(--muted);
 }

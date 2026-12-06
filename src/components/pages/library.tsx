@@ -143,9 +143,8 @@ export function Dashboard({ user }: { user: User }) {
       todayCheckIns: number;
     }>("/stats");
   const books = useApi<{ items: Resource[] }>(
-      "/resources?kind=LITERATURE&limit=3",
-    ),
-    general = useApi<{ items: Resource[] }>("/resources?kind=GENERAL&limit=3");
+    "/resources?kind=LITERATURE&limit=3",
+  );
   const hour = Number(
     new Intl.DateTimeFormat("en-GB", {
       timeZone: "Asia/Shanghai",
@@ -478,10 +477,7 @@ export function Dashboard({ user }: { user: User }) {
               )}
             </div>
           </section>
-          {[
-            { title: "书籍与文章", href: "/books", list: books },
-            { title: "通用资源", href: "/general", list: general },
-          ].map((s) => (
+          {[{ title: "书籍与文章", href: "/books", list: books }].map((s) => (
             <section key={s.href}>
               <SectionTitle title={s.title} href={s.href} />
               <ErrorBox message={s.list.error} />
@@ -741,9 +737,6 @@ export function LibraryPage({ shelf }: { shelf?: string }) {
           href="/books"
         >
           书籍与文章
-        </Link>
-        <Link className={shelf === "GENERAL" ? "selected" : ""} href="/general">
-          通用资源
         </Link>
         <Link href="/courses">科目与复习</Link>
       </div>

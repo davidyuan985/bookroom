@@ -53,7 +53,6 @@ const navigation = [
   { href: "/", label: "今日书房", icon: LayoutGrid },
   { href: "/materials", label: "课程资料", icon: Library },
   { href: "/books", label: "书籍与文章", icon: BookOpen },
-  { href: "/general", label: "通用资源", icon: Library },
   { href: "/courses", label: "科目与复习", icon: BookOpen },
   { href: "/notebook", label: "Notebook 伴读", icon: Sparkles },
   { href: "/topics", label: "交流广场", icon: MessagesSquare },
@@ -71,7 +70,6 @@ const navGroups = [
     items: [
       { href: "/materials", label: "课程资料", icon: Library },
       { href: "/books", label: "书籍与文章", icon: BookOpen },
-      { href: "/general", label: "通用资源", icon: Library },
       { href: "/courses", label: "科目与复习", icon: BookOpen },
       { href: "/notebook", label: "Notebook 伴读", icon: Sparkles },
     ],
@@ -222,7 +220,7 @@ export function Bookroom() {
   else if (path === "/library") content = <LibraryPage />;
   else if (path === "/materials") content = <LibraryPage shelf="COURSE" />;
   else if (path === "/books") content = <LibraryPage shelf="LITERATURE" />;
-  else if (path === "/general") content = <LibraryPage shelf="GENERAL" />;
+  else if (path === "/general") content = <LibraryPage />;
   else if (path === "/courses") content = <CoursesPage />;
   else if (path === "/topics") content = <TopicsPage />;
   else if (path === "/publish") content = <PublishPage />;
