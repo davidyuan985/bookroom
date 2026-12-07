@@ -1,5 +1,4 @@
 import { execFile } from "node:child_process";
-import { constants } from "node:fs";
 import { copyFile, mkdir, mkdtemp, rename, rm, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -45,12 +44,12 @@ export async function ensureSlidePreviewPdf(
           // Proceed with conversion.
         }
         await mkdir(previewDir, { mode: 0o700, recursive: true });
-        const workDir = await mkdtemp(join(tmpdir(), "bookroom-ppt-"));
+        const workDir = await mkdtemp(join(previewDir, ".tmp-"));
         const inputPath = join(workDir, `${storageKey}.${format}`);
         const outputPath = join(workDir, `${storageKey}.pdf`);
         const profileDir = join(tmpdir(), "bookroom-lo-profile");
         try {
-          await copyFile(blobPath, inputPath, constants.COPYFILE_FICLONE);
+          await copyFile(blobPath, inputPath);
           await execFileAsync(
             "soffice",
             [
