@@ -32,20 +32,20 @@ const PILLARS = [
   {
     icon: Sparkles,
     tag: "GROUNDED IN YOUR COURSE",
-    title: "DeepSeek V4.1f 1017 强溯源伴读",
-    desc: "在「Notebook 伴读」紧扣本校课件、真题与教材原文切片作答并强制标注 [片段ID] 溯源，显著减弱通用大模型幻觉，确保与所学课程知识强关联，点击依据直跳原页。",
+    title: "强溯源伴读 · BM25 检索与笔记沉淀",
+    desc: "在「Notebook 伴读」紧扣本校课件、真题与教材原文切片作答并强制标注 [片段ID] 溯源，显著减弱通用大模型幻觉。支持 BM25 + 近邻页面优先检索、KaTeX 公式渲染、自测题参考答案折叠，以及一键保存至云端课程笔记。",
   },
   {
     icon: Zap,
     tag: "CLEAN & BATCH",
-    title: "零广告 · 原件直下与批量打包",
-    desc: "没有弹窗广告与网盘限速。PDF / EPUB / DOCX / 图片支持在线阅读并记忆进度，MP3 与课件支持原件直下，也支持勾选多份资料一键打包 ZIP 下载。",
+    title: "零广告 · 全格式在线阅读与批量打包",
+    desc: "没有弹窗广告与网盘限速。PDF / EPUB / DOCX / PPT / PPTX / TXT / 图片均支持在线阅读并记忆进度，MP3 与 XLSX 支持原件直下，也支持勾选多份资料一键打包 ZIP 下载。",
   },
   {
     icon: ShieldCheck,
     tag: "PRIVACY & SECURITY",
     title: "安全校验与开放共享",
-    desc: "上传文件经过文件头魔数与容器脚本检查；发布话题支持「全员 / 私密 / 白名单 / 黑名单」四档可见范围，资料默认全员共享，并可随时自主删除。",
+    desc: "上传文件经过文件头魔数与容器脚本检查；资料默认全员共享共建，交流话题支持「全员 / 私密 / 白名单 / 黑名单」四档可见范围，并可随时自主删除。",
   },
 ];
 
@@ -59,8 +59,8 @@ const STEPS = [
   },
   {
     num: "02",
-    title: "同屏伴读或原件批量直下",
-    desc: "在线翻页可自动记忆进度；打开「Notebook 伴读」可同屏预览文档并用 AI 联合检索多份同科资料；大体积扫描件或音频可直接批量打包下载。",
+    title: "同屏伴读、自测与云端笔记",
+    desc: "在线翻页可自动记忆进度；打开「Notebook 伴读」可分步选课与来源，使用「重点梳理 / 自测出题 / 对比总结」胶囊指令、KaTeX 公式渲染与答案折叠自测，并一键沉淀到云端课程笔记。",
     href: "/notebook",
     cta: "进入 Notebook 伴读",
   },
@@ -226,19 +226,19 @@ export function GuidePage({
           <div className="guide-tip-card">
             <div className="guide-tip-title">
               <FileText size={17} />
-              <strong>在线阅读与满血模型额度说明</strong>
+              <strong>在线阅读、公式自测与额度说明</strong>
             </div>
             <p>
-              支持 <strong>PDF、EPUB、DOCX、TXT 与常见图片</strong> 在线阅读与进度同步；Notebook 伴读接入 <strong>DeepSeek V4.1f 1017 满血模型</strong>，由于满血模型 API 推理费用由个人承担且全站公益免费开放，每位同学设置 <strong>每天全局 50 次</strong> 提问上限（零点重置），防止刷量并保障所有同学稳定可用。
+              支持 <strong>PDF、EPUB、DOCX、PPT / PPTX、TXT 与图片</strong> 在线阅读与进度同步；Notebook 伴读支持 <strong>KaTeX 公式渲染</strong>、<strong>自测题参考答案折叠</strong> 与 <strong>云端课程笔记保存</strong>，每位同学设置 <strong>每天全局 50 次</strong> 提问上限（零点重置），保障所有同学稳定可用。
             </p>
           </div>
           <div className="guide-tip-card">
             <div className="guide-tip-title">
               <Headphones size={17} />
-              <strong>听力音频与演示文稿（纯下载）</strong>
+              <strong>听力音频与表格原件（纯下载）</strong>
             </div>
             <p>
-              四六级听力 <strong>MP3</strong> 与 <strong>PPTX / XLSX</strong> 等文件采用纯原件直下模式，不消耗在线流媒体带宽，点开详情页即可一键高速下载到本地播放器或设备中反复精听。
+              四六级听力 <strong>MP3</strong> 与 <strong>XLSX</strong> 表格采用纯原件直下模式，不消耗在线流媒体带宽，点开详情页即可一键高速下载到本地播放器或办公软件中使用。
             </p>
           </div>
           <div className="guide-tip-card">
