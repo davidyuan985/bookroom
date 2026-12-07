@@ -124,6 +124,50 @@ function ViewSizeSwitch({
   );
 }
 
+export function getHomeTimeGreeting(hour: number) {
+  const h = ((Math.floor(hour) % 24) + 24) % 24;
+  if (h < 5) {
+    return {
+      greeting: "夜深了",
+      description: "半夜万籁俱寂，专注之余记得早点休息，别熬太晚。",
+    };
+  }
+  if (h < 8) {
+    return {
+      greeting: "清早好",
+      description: "晨光微亮，开启今天第一段清醒而专注的阅读吧。",
+    };
+  }
+  if (h < 11) {
+    return {
+      greeting: "上午好",
+      description: "精力充沛的上午，适合攻克核心章节与重点习题。",
+    };
+  }
+  if (h < 14) {
+    return {
+      greeting: "中午好",
+      description: "午间小憩片刻，顺便翻翻轻量笔记或梳理上午所学。",
+    };
+  }
+  if (h < 18) {
+    return {
+      greeting: "下午好",
+      description: "午后时光正好，读一点，想一点，也和同学分享一点。",
+    };
+  }
+  if (h < 22) {
+    return {
+      greeting: "晚上好",
+      description: "夜晚安静下来了，适合复盘当天所学、整理课程笔记。",
+    };
+  }
+  return {
+    greeting: "夜深了",
+    description: "已近半夜，合上书页前别忘了把今天的心得保存下来。",
+  };
+}
+
 export function Dashboard({ user }: { user: User }) {
   const [following, setFollowing] = useState(false);
   const [signing, setSigning] = useState(false);
@@ -155,19 +199,11 @@ export function Dashboard({ user }: { user: User }) {
     new Intl.DateTimeFormat("en-GB", {
       timeZone: "Asia/Shanghai",
       hour: "2-digit",
-      hour12: false,
+      hourCycle: "h23",
     }).format(new Date()),
   );
-  const greeting =
-    hour < 6
-      ? "夜深了"
-      : hour < 11
-        ? "上午好"
-        : hour < 14
-          ? "中午好"
-          : hour < 18
-            ? "下午好"
-            : "晚上好";
+  const { greeting, description: greetingDescription } =
+    getHomeTimeGreeting(hour);
   const q = quote.data?.quote;
   const fortune = quote.data?.fortune;
   const checkedIn = Boolean(quote.data?.checkedIn);
@@ -215,7 +251,7 @@ export function Dashboard({ user }: { user: User }) {
       <PageTitle
         eyebrow="TODAY IN OUR READING ROOM"
         title={`${greeting}，${user.nickname}。`}
-        description="读一点，想一点，也和同学分享一点。"
+        description={greetingDescription}
       />
       <div className="dashboard-columns">
         <div className="dashboard-primary">
