@@ -39,10 +39,21 @@ const PREVIEWABLE_FORMATS = new Set([
   "epub",
   "txt",
   "docx",
+  "ppt",
+  "pptx",
   "jpg",
   "png",
   "webp",
 ]);
+
+const NOTEBOOK_PRESET_BUTTONS = [
+  { id: "quiz", label: "随堂小检测" },
+  { id: "outline", label: "核心知识框架" },
+  { id: "mistakes", label: "重难点与易错点" },
+  { id: "formulas", label: "公式与例题精讲" },
+] as const;
+
+type NotebookPresetKey = (typeof NOTEBOOK_PRESET_BUTTONS)[number]["id"];
 
 function isPreviewable(format: string) {
   return PREVIEWABLE_FORMATS.has(format.toLowerCase());
@@ -316,14 +327,14 @@ export function NotebookPage() {
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
 
-  async function askQuestion(override?: string) {
+  async function askQuestion(override?: string, preset?: NotebookPresetKey) {
     const q = (override ?? question).trim();
     if (!q || busy || !courseId || !selectedIds.length) return;
     const reuse =
-      attemptRef.current?.question === q
+      attemptRef.current?.question === (preset ? `${preset}:${q}` : q)
         ? attemptRef.current.key
         : crypto.randomUUID();
-    attemptRef.current = { question: q, key: reuse };
+    attemptRef.current = { question: preset ? `${preset}:${q}` : q, key: reuse };
     if (!override) setQuestion("");
     setPickerOpen(false);
     setChatOpen(true);
@@ -334,7 +345,7 @@ export function NotebookPage() {
       const res = await mutate<Answer>("/notebook/ask", {
         courseId,
         resourceIds: selectedIds,
-        question: q,
+        ...(preset ? { preset } : { question: q }),
         history: turns.slice(-4).map((t) => ({ role: t.role, content: t.content })),
         ...(activeResourceId ? { activeResourceId } : {}),
         ...(activeLocator ? { activeLocator } : {}),
@@ -559,19 +570,15 @@ export function NotebookPage() {
                     份本科目资料，点击下方例句或输入问题即可开始：
                   </p>
                   <div className="notebook-starter-chips">
-                    {[
-                      "梳理这几份资料的核心知识点框架",
-                      "总结当前章节的高频考点与易错点",
-                      "结合题库与讲义解释关键公式推导",
-                    ].map((prompt) => (
+                    {NOTEBOOK_PRESET_BUTTONS.map((p) => (
                       <button
-                        key={prompt}
+                        key={p.id}
                         type="button"
                         className="assistant-followup-btn"
                         disabled={busy || !selectedIds.length}
-                        onClick={() => void askQuestion(prompt)}
+                        onClick={() => void askQuestion(p.label, p.id)}
                       >
-                        {prompt}
+                        {p.label}
                       </button>
                     ))}
                   </div>
@@ -740,6 +747,19 @@ export function NotebookPage() {
         )}
 
         <div className="notebook-dock-bar">
+          <div className="notebook-starter-chips" style={{ marginBottom: 6 }}>
+            {NOTEBOOK_PRESET_BUTTONS.map((p) => (
+              <button
+                key={`dock-${p.id}`}
+                type="button"
+                className="assistant-followup-btn"
+                disabled={busy || !selectedIds.length}
+                onClick={() => void askQuestion(p.label, p.id)}
+              >
+                {p.label}
+              </button>
+            ))}
+          </div>
           <div className="notebook-composer-sources">
             <button
               type="button"

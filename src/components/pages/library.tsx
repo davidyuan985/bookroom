@@ -64,14 +64,19 @@ type QuoteTodayResponse = {
   fortune: DailyFortune | null;
   quote: Quote | null;
 };
-type ViewSize = "compact" | "normal" | "large";
+type ViewSize = "mini" | "compact" | "normal" | "large";
 
 function useViewSize() {
   const [viewSize, setViewSize] = useState<ViewSize>("normal");
   useEffect(() => {
     try {
       const saved = localStorage.getItem("bookroom-view-size");
-      if (saved === "compact" || saved === "normal" || saved === "large") {
+      if (
+        saved === "mini" ||
+        saved === "compact" ||
+        saved === "normal" ||
+        saved === "large"
+      ) {
         setViewSize(saved);
       }
     } catch {
@@ -100,6 +105,7 @@ function ViewSizeSwitch({
     <div className="view-size-switch" role="group" aria-label="视图大小">
       {(
         [
+          ["mini", "极简"],
           ["compact", "紧凑"],
           ["normal", "标准"],
           ["large", "宽大"],
@@ -927,9 +933,13 @@ export function CoursesPage() {
       major: string | null;
       college: string | null;
       items: (Course & { recommendReason?: string })[];
-    }>("/courses/recommended?limit=6"),
+    }>("/courses/recommended?limit=12"),
     [error, setError] = useState(""),
-    [busy, setBusy] = useState("");
+    [busy, setBusy] = useState(""),
+    [recOffset, setRecOffset] = useState(0);
+  const recItems = recommendedCourses.data?.items ?? [];
+  const safeRecOffset = recOffset >= recItems.length ? 0 : recOffset;
+  const visibleRecs = recItems.slice(safeRecOffset, safeRecOffset + 3);
   const allItems = courses.data?.items ?? [];
   const itemById = new Map(allItems.map((item) => [item.id, item]));
   const followedCourses = allItems.filter((c) => c.followed && Boolean(c.parentId));
@@ -1105,20 +1115,53 @@ export function CoursesPage() {
         <Loading />
       ) : allItems.length ? (
         <div className="courses-sections">
-          {Boolean(recommendedCourses.data?.items.length) && (
+          <section>
+            <div className="section-title">
+              <h2>
+                已关注科目
+                <span className="tiny-label">FOLLOWED · {followedCourses.length}</span>
+              </h2>
+            </div>
+            {followedCourses.length ? (
+              <div className={`course-grid view-${viewSize}`}>
+                {followedCourses.map(renderCourseCard)}
+              </div>
+            ) : (
+              <div className="courses-empty-followed">
+                <p>还没有关注的科目呢，在下方学科大类里点击具体小类旁的「+关注」即可加入。</p>
+              </div>
+            )}
+          </section>
+
+          {Boolean(visibleRecs.length) && (
             <section>
               <div className="section-title">
                 <h2>
                   {recommendedCourses.data?.major
                     ? `为你推荐 · ${recommendedCourses.data.major}`
-                    : "推荐科目"}
+                    : "为你推荐"}
                   <span className="tiny-label">
-                    RECOMMENDED · {recommendedCourses.data!.items.length}
+                    RECOMMENDED · {visibleRecs.length}/{recItems.length}
                   </span>
                 </h2>
+                {recItems.length > 3 && (
+                  <button
+                    type="button"
+                    className="button secondary small"
+                    onClick={() =>
+                      setRecOffset(
+                        safeRecOffset + 3 >= recItems.length
+                          ? 0
+                          : safeRecOffset + 3,
+                      )
+                    }
+                  >
+                    换一批
+                  </button>
+                )}
               </div>
               <div className={`course-grid view-${viewSize}`}>
-                {recommendedCourses.data!.items.map((c) => (
+                {visibleRecs.map((c) => (
                   <section className="course-card" key={`rec-${c.id}`}>
                     <div className="course-card-head">
                       <span className="course-icon-badge">
@@ -1148,23 +1191,6 @@ export function CoursesPage() {
               </div>
             </section>
           )}
-          <section>
-            <div className="section-title">
-              <h2>
-                已关注科目
-                <span className="tiny-label">FOLLOWED · {followedCourses.length}</span>
-              </h2>
-            </div>
-            {followedCourses.length ? (
-              <div className={`course-grid view-${viewSize}`}>
-                {followedCourses.map(renderCourseCard)}
-              </div>
-            ) : (
-              <div className="courses-empty-followed">
-                <p>还没有关注的科目呢，在下方学科大类里点击具体小类旁的「+关注」即可加入。</p>
-              </div>
-            )}
-          </section>
 
           <section>
             <div className="section-title">

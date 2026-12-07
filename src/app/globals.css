@@ -4556,6 +4556,23 @@ td small {
   font-weight: 600;
 }
 
+.resource-grid.view-mini {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+}
+.resource-grid.view-mini .resource-card {
+  padding: 10px;
+  gap: 9px;
+}
+.resource-grid.view-mini .book-cover {
+  width: 48px;
+  height: 66px;
+  padding: 5px;
+}
+.resource-grid.view-mini .resource-desc,
+.resource-grid.view-mini .recommend-badge {
+  display: none;
+}
 .resource-grid.view-compact {
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 12px;
@@ -4600,6 +4617,32 @@ td small {
   background: var(--sage);
   color: var(--muted);
   font-size: 14px;
+}
+.course-grid.view-mini {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 10px;
+}
+.course-grid.view-mini .course-card {
+  padding: 11px 12px;
+  gap: 6px;
+}
+.course-grid.view-mini .course-icon-badge {
+  width: 28px;
+  height: 28px;
+}
+.course-grid.view-mini .course-card > p,
+.course-grid.view-mini .subcourse-chips {
+  display: none;
+}
+.course-grid.view-mini .course-card h2 {
+  font-size: 14px;
+}
+.course-grid.view-mini .course-actions {
+  gap: 6px;
+}
+.course-grid.view-mini .course-actions .button {
+  padding: 5px 8px;
+  font-size: 12px;
 }
 .course-grid.view-compact {
   grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -5903,7 +5946,9 @@ html[data-theme="dark"] .courses-empty-followed {
 @media (max-width: 1120px) {
   .qa-grid,
   .recent-reading-cards,
+  .resource-grid.view-mini,
   .resource-grid.view-compact,
+  .course-grid.view-mini,
   .course-grid.view-compact,
   .course-grid.view-large {
     grid-template-columns: 1fr;

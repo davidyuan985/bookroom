@@ -614,6 +614,31 @@ async function resolveCourseSubtreeIds(courseId: string) {
   };
 }
 
+const NOTEBOOK_PRESETS = {
+  quiz: {
+    label: "生成随堂小检测",
+    prompt:
+      "请严格基于当前勾选的资料内容，为我出一套 5 题左右的「随堂小检测」（可包含概念辨析选择/判断题、填空题及 1～2 道计算或证明大题）。先集中列出全部题目（不要在题目旁剧透答案），最后在「参考答案与解析」部分逐题给出解答过程、易错提示并附带对应资料引用标记。",
+  },
+  outline: {
+    label: "梳理核心知识框架",
+    prompt:
+      "请基于当前勾选的资料，按章节或主题层次梳理出一份清晰的「核心知识框架」，串联主要定义、定理、方法与前后逻辑关系，并在关键节点标注资料引用。",
+  },
+  mistakes: {
+    label: "总结重难点与易错点",
+    prompt:
+      "请结合当前勾选的资料，总结这批内容在期末考试或作业中最常考察的重难点、定理适用条件边界以及常见易错点，给出针对性避坑建议并标注资料引用。",
+  },
+  formulas: {
+    label: "精讲核心公式与推导",
+    prompt:
+      "请从当前勾选的资料中提炼出最核心的公式、定理或方法论，解释其直观含义与适用前提，并结合资料中的推导或典型例题分步讲解，标注对应资料引用。",
+  },
+} as const;
+
+type NotebookPresetId = keyof typeof NOTEBOOK_PRESETS;
+
 export async function notebookSources(req: Request, user: Member) {
   const url = new URL(req.url);
   const courseId = id.optional().parse(url.searchParams.get("courseId") || undefined);
@@ -667,7 +692,8 @@ export async function notebookSources(req: Request, user: Member) {
           chunkCount += cache.chunks.length;
       }
       const extractableOnFly =
-        cloudExtractable && ["txt", "docx", "pptx", "epub"].includes(r.format);
+        cloudExtractable &&
+        ["txt", "docx", "pptx", "xlsx", "epub"].includes(r.format);
       const hasText = chunkCount > 0 || extractableOnFly;
       const textHint = hasText
         ? chunkCount > 0
@@ -677,9 +703,11 @@ export async function notebookSources(req: Request, user: Member) {
           ? "音频文件（不支持联合文本问答，可在中栏试听）"
           : isImage(r.format)
             ? "图片文件（不支持文本检索，可在中栏预览）"
-            : r.format === "pdf"
-              ? "扫描件或未提取文本 PDF（可中栏预览，暂不参与文本检索）"
-              : "暂无可用文本（可在中栏查看详情）";
+            : r.format === "ppt"
+              ? "老版 PPT 课件（支持中栏分页预览，暂不支持文本问答）"
+              : r.format === "pdf"
+                ? "扫描件或未提取文本 PDF（可中栏预览，暂不参与文本检索）"
+                : "暂无可用文本（可在中栏查看详情）";
       return {
         id: r.id,
         title: r.title,
@@ -716,7 +744,8 @@ export async function askNotebook(req: Request, user: Member) {
       .object({
         courseId: id,
         resourceIds: z.array(id).min(1).max(10),
-        question: textField(800),
+        question: textField(800).optional(),
+        preset: z.enum(["quiz", "outline", "mistakes", "formulas"]).optional(),
         history: z
           .array(
             z
@@ -735,6 +764,10 @@ export async function askNotebook(req: Request, user: Member) {
       .strict(),
   );
   requireKey();
+  const promptQuestion = data.preset
+    ? NOTEBOOK_PRESETS[data.preset].prompt
+    : (data.question ?? "").trim();
+  if (!promptQuestion) fail(400, "请输入问题或选择预设功能");
 
   const subtree = await resolveCourseSubtreeIds(data.courseId);
   if (!subtree) missing();
@@ -861,7 +894,7 @@ export async function askNotebook(req: Request, user: Member) {
   const attempt = reservation.attempt!;
   try {
     const ctx = buildNotebookContext(
-      data.question,
+      promptQuestion,
       data.history ?? [],
       allChunks,
       data.activeResourceId,

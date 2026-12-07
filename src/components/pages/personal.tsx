@@ -289,6 +289,18 @@ export function ProfilePage({ user }: { user: User }) {
     [avatarError, setAvatarError] = useState(""),
     [busy, setBusy] = useState(false),
     [passwordBusy, setPasswordBusy] = useState(false),
+    [majorChoice, setMajorChoice] = useState<string>(() =>
+      !user.major
+        ? ""
+        : CAU_MAJORS.some((m) => m.major === user.major)
+          ? user.major
+          : "__CUSTOM__",
+    ),
+    [customMajor, setCustomMajor] = useState<string>(() =>
+      user.major && !CAU_MAJORS.some((m) => m.major === user.major)
+        ? user.major
+        : "",
+    ),
     avatarInputRef = useRef<HTMLInputElement>(null);
   const topics = useApi<{ items: Topic[] }>("/topics");
   const aiQuota = useApi<{ used: number; limit: number; remaining: number }>(
@@ -532,19 +544,40 @@ export function ProfilePage({ user }: { user: User }) {
             </Field>
             <Field label="专业（可选，填选后自动推荐本专业课程与资料）">
               <input
+                type="hidden"
                 name="major"
-                list="cau-major-options"
-                placeholder="可输入或选择专业，如：计算机科学与技术 / 农学"
-                defaultValue={user.major || ""}
-                maxLength={80}
+                value={
+                  majorChoice === "__CUSTOM__"
+                    ? customMajor.trim()
+                    : majorChoice
+                }
               />
-              <datalist id="cau-major-options">
+              <select
+                aria-label="选择专业"
+                value={majorChoice}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  setMajorChoice(val);
+                }}
+              >
+                <option value="">暂不设置</option>
                 {CAU_MAJORS.map((m) => (
                   <option key={m.major} value={m.major}>
                     {m.college} · {m.major}
                   </option>
                 ))}
-              </datalist>
+                <option value="__CUSTOM__">自定义专业…</option>
+              </select>
+              {majorChoice === "__CUSTOM__" && (
+                <input
+                  style={{ marginTop: 8 }}
+                  aria-label="自定义专业名称"
+                  placeholder="输入你的专业名称，如：农业工程 / 生物育种科学"
+                  value={customMajor}
+                  onChange={(e) => setCustomMajor(e.target.value)}
+                  maxLength={80}
+                />
+              )}
             </Field>
           </div>
           <Field label="年级（可选）">
