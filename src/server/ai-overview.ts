@@ -1,5 +1,6 @@
 import { db } from "./db";
 import { aiConfig } from "./ai";
+import { getAiRouteStatus } from "./ai-route";
 import { dayStart, jobSelect } from "./resource-fields";
 export async function aiOverview(take = 20, skip = 0) {
   const since = dayStart();
@@ -67,6 +68,7 @@ export async function aiOverview(take = 20, skip = 0) {
   };
   return {
     ...aiConfig(),
+    route: await getAiRouteStatus(),
     dayStart: since,
     limits: {
       ...aiConfig().limits,

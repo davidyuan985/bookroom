@@ -20,6 +20,13 @@ import { reserveUsage } from "./usage";
 import { resourceText, type TextChunk } from "./extraction";
 import { canAccessScopedItem } from "./visibility";
 import { textCacheVersion } from "../lib/prepared-text";
+import {
+  clearProxyCooldown,
+  getAiRouteMode,
+  isProxyInCooldown,
+  markProxyFailure,
+  proxyConfig,
+} from "./ai-route";
 export const aiLimits = {
   contextBytes: 8192,
   notebookContextBytes: 18432,
@@ -30,7 +37,9 @@ export const aiLimits = {
 } as const;
 export function aiConfig() {
   return {
-    configured: Boolean(process.env.DEEPSEEK_API_KEY),
+    configured: Boolean(
+      process.env.DEEPSEEK_API_KEY || proxyConfig().configured,
+    ),
     model: process.env.DEEPSEEK_MODEL || "deepseek-flash",
     limits: aiLimits,
     ...contentPolicy(),
@@ -277,28 +286,31 @@ export type ModelMessage = {
   role: Message["role"];
   content: string | ({ type: "text"; text: string } | ImagePart)[];
 };
-export async function callModel(messages: ModelMessage[], jsonOutput = false) {
-  requireKey();
+async function callOpenAiEndpoint(
+  endpoint: { baseUrl: string; apiKey: string; model: string },
+  messages: ModelMessage[],
+  jsonOutput: boolean,
+  headerTimeoutMs?: number,
+) {
   const controller = new AbortController();
-  const timeout = setTimeout(
-    () => controller.abort(),
-    Math.min(
-      60000,
-      Math.max(1000, Number(process.env.DEEPSEEK_TIMEOUT_MS) || 60000),
-    ),
+  const totalMs = Math.min(
+    60000,
+    Math.max(1000, Number(process.env.DEEPSEEK_TIMEOUT_MS) || 60000),
   );
+  const timeout = setTimeout(() => controller.abort(), totalMs);
+  const headerTimer = headerTimeoutMs
+    ? setTimeout(() => controller.abort(), headerTimeoutMs)
+    : null;
   try {
-    const base = (
-      process.env.DEEPSEEK_BASE_URL || "https://api.deepseek.com"
-    ).replace(/\/+$/, "");
+    const base = endpoint.baseUrl.replace(/\/+$/, "");
     const response = await fetch(base + "/chat/completions", {
       method: "POST",
       headers: {
-        Authorization: "Bearer " + process.env.DEEPSEEK_API_KEY,
+        Authorization: "Bearer " + endpoint.apiKey,
         "content-type": "application/json",
       },
       body: JSON.stringify({
-        model: aiConfig().model,
+        model: endpoint.model,
         messages,
         thinking: { type: "disabled" },
         stream: false,
@@ -306,6 +318,7 @@ export async function callModel(messages: ModelMessage[], jsonOutput = false) {
       }),
       signal: controller.signal,
     });
+    if (headerTimer) clearTimeout(headerTimer);
     if (!response.ok) fail(502, "AI 服务暂时不可用");
     const reader = response.body?.getReader();
     if (!reader) fail(502, "AI 返回内容无效");
@@ -358,8 +371,40 @@ export async function callModel(messages: ModelMessage[], jsonOutput = false) {
     if (error instanceof HttpError) throw error;
     fail(502, "AI 服务连接失败");
   } finally {
+    if (headerTimer) clearTimeout(headerTimer);
     clearTimeout(timeout);
   }
+}
+
+export async function callModel(messages: ModelMessage[], jsonOutput = false) {
+  requireKey();
+  const mode = await getAiRouteMode();
+  const proxy = proxyConfig();
+  const directKey = (process.env.DEEPSEEK_API_KEY || "").trim();
+
+  if (mode === "PROXY_FIRST" && proxy.configured && !isProxyInCooldown()) {
+    try {
+      const res = await callOpenAiEndpoint(proxy, messages, jsonOutput, 3500);
+      clearProxyCooldown();
+      return res;
+    } catch (err) {
+      markProxyFailure();
+      if (!directKey) throw err;
+    }
+  }
+
+  if (!directKey) {
+    fail(503, "本机反代暂不可用且未配置官方备用 API Key");
+  }
+  return callOpenAiEndpoint(
+    {
+      baseUrl: process.env.DEEPSEEK_BASE_URL || "https://api.deepseek.com",
+      apiKey: directKey,
+      model: aiConfig().model,
+    },
+    messages,
+    jsonOutput,
+  );
 }
 export async function ask(req: Request, resourceId: string, user: Member) {
   const r = await db.resource.findFirst({

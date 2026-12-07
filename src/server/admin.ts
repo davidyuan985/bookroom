@@ -17,6 +17,7 @@ import { courseDto, courseInput, courseSelect, createCourse } from "./courses";
 import { publishResource, slug } from "./imports";
 import { resourceMetadata } from "./resource-fields";
 import { aiOverview } from "./ai-overview";
+import { getAiRouteStatus, setAiRouteMode } from "./ai-route";
 import { storageStats } from "./storage";
 
 async function reportsWithLinks(take: number, skip: number) {
@@ -66,6 +67,14 @@ export async function admin(
 ) {
   if (user.role !== "ADMIN") fail(403, "需要管理员权限");
   switch (route) {
+    case "PUT /admin/ai-route": {
+      const data = await body(
+        req,
+        z.object({ mode: z.enum(["PROXY_FIRST", "DIRECT_API"]) }).strict(),
+      );
+      await setAiRouteMode(data.mode);
+      return json(await getAiRouteStatus());
+    }
     case "GET /admin/overview": {
       const [users, resources, unresolvedReports, disk] = await Promise.all([
         db.user.count(),

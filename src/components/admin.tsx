@@ -41,6 +41,12 @@ type TabData = {
     configured: boolean;
     cloudProcessing: boolean;
     model: string;
+    route?: {
+      mode: "PROXY_FIRST" | "DIRECT_API";
+      proxyConfigured: boolean;
+      proxyModel: string | null;
+      cooldownRemainingSec: number;
+    };
     usage: {
       questions: number;
       arrangements: number;
@@ -502,6 +508,59 @@ export function AdminPage({ user }: { user: User }) {
                 <p className="muted">
                   每日额度按北京时间刷新。Key 仅在服务器的 .env 中配置。
                 </p>
+                {data.ai.route && (
+                  <div
+                    className="panel"
+                    style={{ margin: "14px 0", padding: "14px 16px" }}
+                  >
+                    <h3 style={{ marginBottom: 6 }}>AI 路由与本机反代开关</h3>
+                    <p className="muted" style={{ marginBottom: 10 }}>
+                      {data.ai.route.proxyConfigured
+                        ? `已配置本机反代通道（${data.ai.route.proxyModel}）；优先模式下若 3.5 秒内未响应会自动退回官方 API（并冷却 60 秒）。`
+                        : "服务器暂未配置 PROXY_AI_BASE_URL，当前仅走官方 API。"}
+                      {data.ai.route.cooldownRemainingSec > 0 &&
+                        `（反代当前处于退避冷却中：剩余 ${data.ai.route.cooldownRemainingSec} 秒）`}
+                    </p>
+                    <div className="row-actions" style={{ gap: 8, flexWrap: "wrap" }}>
+                      <button
+                        type="button"
+                        disabled={busy}
+                        className={
+                          data.ai.route.mode === "PROXY_FIRST"
+                            ? "button small"
+                            : "button secondary small"
+                        }
+                        onClick={() =>
+                          run(
+                            "/admin/ai-route",
+                            { mode: "PROXY_FIRST" },
+                            "PUT",
+                          )
+                        }
+                      >
+                        优先走本机反代（不通自动退回 API）
+                      </button>
+                      <button
+                        type="button"
+                        disabled={busy}
+                        className={
+                          data.ai.route.mode === "DIRECT_API"
+                            ? "button small"
+                            : "button secondary small"
+                        }
+                        onClick={() =>
+                          run(
+                            "/admin/ai-route",
+                            { mode: "DIRECT_API" },
+                            "PUT",
+                          )
+                        }
+                      >
+                        直接走官方 API（电脑关机时零等待）
+                      </button>
+                    </div>
+                  </div>
+                )}
                 <div className="admin-summary">
                   <div>
                     <span>今日提问</span>
