@@ -31,9 +31,9 @@ const PILLARS = [
   },
   {
     icon: Sparkles,
-    tag: "DEEPSEEK V4.1F 1017",
-    title: "DeepSeek V4.1f 1017 满血模型伴读",
-    desc: "在「Notebook 伴读」选定单门科目，同屏预览原文并从提问框旁按需勾选最多 10 份同科文本来源联合问答，点击依据即可跳回原页核对。",
+    tag: "GROUNDED IN YOUR COURSE",
+    title: "DeepSeek V4.1f 1017 强溯源伴读",
+    desc: "在「Notebook 伴读」紧扣本校课件、真题与教材原文切片作答并强制标注 [片段ID] 溯源，显著减弱通用大模型幻觉，确保与所学课程知识强关联，点击依据直跳原页。",
   },
   {
     icon: Zap,

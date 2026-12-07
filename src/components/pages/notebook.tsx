@@ -105,7 +105,6 @@ export function NotebookPage() {
   } | null>(null);
   const [question, setQuestion] = useState("");
   const [activePreset, setActivePreset] = useState<NotebookPresetKey | null>(null);
-  const [preferNearby, setPreferNearby] = useState(true);
   const [turns, setTurns] = useState<Turn[]>([]);
   const [busy, setBusy] = useState(false);
   const [elapsedSec, setElapsedSec] = useState(0);
@@ -404,7 +403,7 @@ export function NotebookPage() {
         history: turns.slice(-4).map((t) => ({ role: t.role, content: t.content })),
         ...(activeResourceId ? { activeResourceId } : {}),
         ...(activeLocator ? { activeLocator } : {}),
-        preferNearbyPages: preferNearby,
+        preferNearbyPages: true,
         requestKey: reuse,
       });
       attemptRef.current = null;
@@ -480,6 +479,19 @@ export function NotebookPage() {
   const activeIsPreviewable =
     Boolean(activeResourceId) &&
     previewableSources.some((s) => s.id === activeResourceId);
+  const activeSourceObj = activeResourceId
+    ? sources.find((s) => s.id === activeResourceId) ?? null
+    : null;
+  const isMultiPageActive = Boolean(
+    (activeSourceObj &&
+      (["pdf", "ppt", "pptx", "epub", "docx"].includes(activeSourceObj.format) ||
+        activeSourceObj.chunkCount > 3)) ||
+      selectedSources.some(
+        (s) =>
+          ["pdf", "ppt", "pptx", "epub", "docx"].includes(s.format) ||
+          s.chunkCount > 3,
+      ),
+  );
 
   return (
     <div className="notebook-page">
@@ -932,20 +944,15 @@ export function NotebookPage() {
                 <span>{label}</span>
               </button>
             ))}
-            <button
-              type="button"
-              className={`notebook-preset-pill ${preferNearby ? "selected" : ""}`}
-              style={{ marginLeft: "auto" }}
-              title="开启后将优先参考当前阅读页前后 ±5 页内容（支持扫描件按需补提）"
-              onClick={() => setPreferNearby((v) => !v)}
-            >
-              <BookOpen size={13} strokeWidth={1.9} />
-              <span>
-                {preferNearby
-                  ? `优先近邻页面${activeLocator ? `（${activeLocator}）` : ""}`
-                  : "全书均匀检索"}
+            {isMultiPageActive && (
+              <span className="notebook-nearby-hint">
+                <BookOpen size={12} />
+                <span>
+                  多页资料将着重参考当前近邻页面
+                  {activeLocator ? `（${activeLocator}）` : ""}
+                </span>
               </span>
-            </button>
+            )}
           </div>
           <div className="notebook-composer-sources">
             <button
@@ -1054,8 +1061,8 @@ export function NotebookPage() {
                   !selectedIds.length
                     ? "请先点左侧「来源」勾选至少 1 份含文本资料…"
                     : activePreset
-                      ? `${preferNearby ? "优先参考近邻页面 · " : ""}补充章节/页码范围（如第120-150页）或具体要求（也可直接发送）…`
-                      : `${preferNearby ? "优先参考近邻页面 · " : ""}围绕已选资料提问，或指定页码如「第120-150页」（Ctrl+Enter 发送）…`
+                      ? `${isMultiPageActive ? "着重参考近邻页面 · " : ""}补充章节/页码范围（如第120-150页）或具体要求（也可直接发送）…`
+                      : `${isMultiPageActive ? "着重参考近邻页面 · " : ""}围绕已选资料提问，或指定页码如「第120-150页」（Ctrl+Enter 发送）…`
                 }
                 onFocus={() => {
                   setInputFocused(true);
