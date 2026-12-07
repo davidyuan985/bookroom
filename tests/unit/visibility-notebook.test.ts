@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { canAccessScopedItem } from "../../src/server/visibility";
 import { aiLimits, buildNotebookContext } from "../../src/server/ai";
+import { coursesForMajor } from "../../src/lib/cau-catalog";
 
 describe("scoped visibility rules", () => {
   const owner = { id: "u-owner", role: "MEMBER" as const };
@@ -85,5 +86,30 @@ describe("buildNotebookContext", () => {
     expect(ctx.sources[0]?.locator).toBe("第 3 页");
     expect(ctx.sources.some((s) => s.resourceId === "res-a")).toBe(true);
     expect(ctx.sources.some((s) => s.resourceId === "res-b")).toBe(true);
+  });
+
+  it("injects sampling coverage boundaries for truncated textbooks and maps CAU majors", () => {
+    const ctx = buildNotebookContext(
+      "请问第 9 章反常积分怎么判定收敛？",
+      [],
+      [
+        {
+          id: "c-0",
+          locator: "第 1 页",
+          text: "数学分析上册目录：第一章 实数集与函数",
+          resourceId: "res-math",
+          resourceTitle: "数学分析 上册（第3版）",
+        },
+      ],
+      "res-math",
+      undefined,
+      [{ title: "数学分析 上册（第3版）", locators: ["第 1 页", "第 25 页"] }],
+    );
+    expect(ctx.messages[0]?.content).toContain("抽样大部头教材边界与智能补充规则");
+    expect(ctx.messages[0]?.content).toContain("《数学分析 上册（第3版）》");
+
+    const cs = coursesForMajor("计科");
+    expect(cs.matchedMajor).toBe("计算机科学与技术");
+    expect(cs.coreCourses).toContain("数据结构与算法");
   });
 });

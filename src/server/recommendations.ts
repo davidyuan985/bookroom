@@ -1,5 +1,6 @@
 import type { Prisma } from "@prisma/client";
 import { stringArray } from "../lib/normalization";
+import { coursesForMajor } from "../lib/cau-catalog";
 import type { Member } from "./auth";
 import { db } from "./db";
 import { resourceDto, resourceSelect, excludedResourceIdsForUser } from "./library";
@@ -124,17 +125,26 @@ export async function computeProfileForUser(userId: string): Promise<UserProfile
     addWeight(courseScores, t.courseId, 2.5);
   }
 
-  // Cold-start boost: match major keywords against course names/aliases if profile is sparse
-  const majorToken = user.major?.trim().toLowerCase() ?? "";
+  // Cold-start & major-curriculum boost: map selected CAU major to core & foundation courses
+  const rawMajor = user.major?.trim() ?? "";
+  const majorToken = rawMajor.toLowerCase();
   if (majorToken.length >= 2) {
+    const majorSpec = coursesForMajor(rawMajor);
+    const coreSet = new Set(majorSpec.coreCourses.map((n) => n.toLowerCase()));
+    const foundationSet = new Set(
+      majorSpec.foundationCourses.map((n) => n.toLowerCase()),
+    );
     const courses = await db.course.findMany({
       select: { id: true, name: true, description: true, aliases: true },
     });
     for (const c of courses) {
+      const cname = c.name.toLowerCase();
+      if (coreSet.has(cname)) addWeight(courseScores, c.id, 4.5);
+      else if (foundationSet.has(cname)) addWeight(courseScores, c.id, 2.5);
       const hay = [c.name, c.description, ...stringArray(c.aliases)]
         .join(" ")
         .toLowerCase();
-      if (hay.includes(majorToken) || majorToken.includes(c.name.toLowerCase())) {
+      if (hay.includes(majorToken) || majorToken.includes(cname)) {
         addWeight(courseScores, c.id, 3);
       }
     }
@@ -217,7 +227,15 @@ export async function recommendedResourcesForUser(user: Member, count = 6) {
   const progressMap = new Map(
     progressRows.map((p) => [p.resourceId, p.percentage]),
   );
-  const majorToken = (profile?.major ?? userRow?.major ?? "").trim().toLowerCase();
+  const majorRaw = (profile?.major ?? userRow?.major ?? "").trim();
+  const majorToken = majorRaw.toLowerCase();
+  const majorSpec = coursesForMajor(majorRaw);
+  const coreCourseNames = new Set(
+    majorSpec.coreCourses.map((n) => n.toLowerCase()),
+  );
+  const foundationCourseNames = new Set(
+    majorSpec.foundationCourses.map((n) => n.toLowerCase()),
+  );
 
   const scored = candidates.map((r, index) => {
     const courseScore = r.courseId ? (profile?.courseScores[r.courseId] ?? 0) : 0;
@@ -228,13 +246,19 @@ export async function recommendedResourcesForUser(user: Member, count = 6) {
       0,
     );
     const formatScore = profile?.formats[r.format] ?? 0;
-    const majorHit =
-      majorToken.length >= 2 &&
-      `${r.title} ${r.course?.name ?? ""} ${tagList.join(" ")}`
-        .toLowerCase()
-        .includes(majorToken)
-        ? 3.5
-        : 0;
+    const courseNameLower = (r.course?.name ?? "").toLowerCase();
+    const isMajorCore = coreCourseNames.has(courseNameLower);
+    const isMajorFoundation = foundationCourseNames.has(courseNameLower);
+    const majorHit = isMajorCore
+      ? 12
+      : isMajorFoundation
+        ? 6
+        : majorToken.length >= 2 &&
+            `${r.title} ${r.course?.name ?? ""} ${tagList.join(" ")}`
+              .toLowerCase()
+              .includes(majorToken)
+          ? 3.5
+          : 0;
     const pct = progressMap.get(r.id);
     const novelty =
       pct === undefined && !r.bookmarks.length
@@ -254,7 +278,11 @@ export async function recommendedResourcesForUser(user: Member, count = 6) {
       recency;
 
     let reason = "近期新上架资料";
-    if (courseScore >= 3) reason = "与你关注的课程高度相关";
+    if (isMajorCore && majorSpec.matchedMajor)
+      reason = `${majorSpec.matchedMajor} · 专业核心课资料`;
+    else if (courseScore >= 3) reason = "与你关注的课程高度相关";
+    else if (isMajorFoundation && majorSpec.matchedMajor)
+      reason = `${majorSpec.matchedMajor} · 学科基础课资料`;
     else if (majorHit > 0) reason = "契合你的专业方向";
     else if (tagScore >= 1.5) reason = "匹配你关注的主题标签";
     else if (typeScore >= 2) reason = "符合你偏好的资料类型";
@@ -271,5 +299,83 @@ export async function recommendedResourcesForUser(user: Member, count = 6) {
     })),
     profileUpdatedAt: profile?.updatedAt ?? null,
     signals: profile?.signals ?? null,
+  };
+}
+
+export async function recommendedCoursesForUser(user: Member, count = 8) {
+  const userRow = await db.user.findUnique({
+    where: { id: user.id },
+    select: { major: true, profileCache: true },
+  });
+  const profile =
+    parseProfileCache(userRow?.profileCache) ??
+    (await computeProfileForUser(user.id));
+
+  const majorRaw = (profile?.major ?? userRow?.major ?? "").trim();
+  const majorSpec = coursesForMajor(majorRaw);
+  const coreNames = new Set(majorSpec.coreCourses.map((n) => n.toLowerCase()));
+  const foundationNames = new Set(
+    majorSpec.foundationCourses.map((n) => n.toLowerCase()),
+  );
+
+  const subcourses = await db.course.findMany({
+    where: { parentId: { not: null } },
+    select: {
+      id: true,
+      slug: true,
+      name: true,
+      iconKey: true,
+      description: true,
+      parentId: true,
+      parent: { select: { id: true, name: true } },
+      follows: { where: { userId: user.id }, select: { userId: true }, take: 1 },
+      _count: {
+        select: {
+          resources: { where: { status: "PUBLISHED" } },
+        },
+      },
+    },
+  });
+
+  const unfollowed = subcourses.filter((c) => c.follows.length === 0);
+  const scored = unfollowed.map((c) => {
+    const lower = c.name.toLowerCase();
+    const isCore = coreNames.has(lower);
+    const isFoundation = foundationNames.has(lower);
+    const profileScore = profile?.courseScores[c.id] ?? 0;
+    const resCount = c._count.resources;
+    const score =
+      (isCore ? 20 : isFoundation ? 10 : 0) +
+      profileScore * 2 +
+      Math.min(resCount, 20) * 0.25;
+
+    let recommendReason = "校内热门课程";
+    if (isCore && majorSpec.matchedMajor)
+      recommendReason = `${majorSpec.matchedMajor} · 专业核心课`;
+    else if (isFoundation && majorSpec.matchedMajor)
+      recommendReason = `${majorSpec.matchedMajor} · 专业基础课`;
+    else if (resCount > 0) recommendReason = `已有 ${resCount} 份沉淀资料`;
+
+    return {
+      id: c.id,
+      slug: c.slug,
+      name: c.name,
+      iconKey: c.iconKey,
+      description: c.description,
+      parentId: c.parentId,
+      parent: c.parent,
+      resourceCount: resCount,
+      followed: false,
+      recommendReason,
+      score,
+    };
+  });
+
+  scored.sort((a, b) => b.score - a.score || b.resourceCount - a.resourceCount);
+
+  return {
+    major: majorSpec.matchedMajor ?? (majorRaw || null),
+    college: majorSpec.college,
+    items: scored.slice(0, count).map(({ score: _score, ...rest }) => rest),
   };
 }

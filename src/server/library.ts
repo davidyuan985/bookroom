@@ -24,7 +24,10 @@ import {
   visibilityToDto,
 } from "./visibility";
 import { deleteResourceCompletely } from "./uploads";
-import { recommendedResourcesForUser } from "./recommendations";
+import {
+  recommendedCoursesForUser,
+  recommendedResourcesForUser,
+} from "./recommendations";
 
 const person = { id: true, nickname: true } as const;
 export const courseBrief = { select: { id: true, name: true } } as const;
@@ -154,6 +157,15 @@ export async function library(
       });
       if (!c) missing();
       return json(courseDto(c));
+    }
+    case "GET /courses/recommended": {
+      const count = z.coerce
+        .number()
+        .int()
+        .min(1)
+        .max(20)
+        .parse(url.searchParams.get("limit") ?? 8);
+      return json(await recommendedCoursesForUser(user, count));
     }
     case "GET /courses": {
       const page = z.coerce

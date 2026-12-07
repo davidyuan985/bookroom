@@ -84,4 +84,32 @@ describe("upload security scan", () => {
       /二进制字节或无效编码/,
     );
   });
+
+  it("allows benign PPTX printerSettings .bin and PDF /RichMedia while blocking real macros/actions", async () => {
+    const pptxWithPrinterBin = zipSync({
+      "[Content_Types].xml": strToU8("<Types/>"),
+      "ppt/slides/slide1.xml": strToU8("<p:sld/>"),
+      "ppt/printerSettings/printerSettings1.bin": strToU8("printer-cfg"),
+    });
+    const pptxFile = tempFile("lecture.pptx", pptxWithPrinterBin);
+    await expect(
+      inspectStoredAsset(pptxFile, "pptx", pptxWithPrinterBin.byteLength),
+    ).resolves.toBeUndefined();
+
+    const richMediaPdf = tempFile(
+      "slides.pdf",
+      "%PDF-1.7\n1 0 obj\n<< /Type /Annot /Subtype /RichMedia >>\nendobj\n%%EOF",
+    );
+    await expect(
+      inspectStoredAsset(richMediaPdf, "pdf", 69),
+    ).resolves.toBeUndefined();
+
+    const rawBytesWithSlashJs = tempFile(
+      "stream.pdf",
+      "%PDF-1.6\nstream\nrandom/JS/data\nendstream\n%%EOF",
+    );
+    await expect(
+      inspectStoredAsset(rawBytesWithSlashJs, "pdf", 48),
+    ).resolves.toBeUndefined();
+  });
 });

@@ -14,6 +14,7 @@ import {
   HeartHandshake,
 } from "lucide-react";
 import { clearApiCache, useApi, mutate, refresh } from "@/lib/api";
+import { CAU_MAJORS } from "@/lib/cau-catalog";
 import {
   User,
   CheckIn,
@@ -529,12 +530,21 @@ export function ProfilePage({ user }: { user: User }) {
                 maxLength={30}
               />
             </Field>
-            <Field label="专业（可选）">
+            <Field label="专业（可选，填选后自动推荐本专业课程与资料）">
               <input
                 name="major"
+                list="cau-major-options"
+                placeholder="可输入或选择专业，如：计算机科学与技术 / 农学"
                 defaultValue={user.major || ""}
                 maxLength={80}
               />
+              <datalist id="cau-major-options">
+                {CAU_MAJORS.map((m) => (
+                  <option key={m.major} value={m.major}>
+                    {m.college} · {m.major}
+                  </option>
+                ))}
+              </datalist>
             </Field>
           </div>
           <Field label="年级（可选）">

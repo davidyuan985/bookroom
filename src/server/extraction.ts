@@ -11,7 +11,7 @@ import { textCacheVersion } from "../lib/prepared-text";
 export type TextChunk = { id: string; locator: string; text: string };
 export type Extracted = { chunks: TextChunk[]; truncated: boolean };
 const maxText = 120000,
-  maxInput = 32 * 1024 ** 2;
+  maxInput = 128 * 1024 ** 2;
 export const extractionVersion = textCacheVersion;
 let extracting = 0;
 const parser = new XMLParser({
@@ -193,7 +193,7 @@ export async function resourceText(resourceId: string): Promise<Extracted> {
   const lightOnly = !policy.cloudProcessing;
   if (extracting >= (lightOnly ? 1 : 2)) fail(429, "文本提取繁忙，请稍后重试");
   const extractLimits = lightOnly
-    ? { maxInput: 20 * 1024 ** 2, maxPages: 8, maxText: 12000 }
+    ? { maxInput: 64 * 1024 ** 2, maxPages: 16, maxText: 32000 }
     : undefined;
   extracting++;
   try {

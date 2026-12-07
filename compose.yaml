@@ -17,10 +17,10 @@ services:
       NODE_ENV: production
       DATA_DIR: /data
       DATABASE_URL: file:/database/bookroom.sqlite
-      NODE_OPTIONS: --max-old-space-size=224
+      NODE_OPTIONS: --max-old-space-size=1024
     volumes: [resources:/data, sqlite_database:/database]
     ports: ["127.0.0.1:${APP_PORT:-3000}:3000"]
-    mem_limit: 448m
+    mem_limit: 1536m
     restart: unless-stopped
     logging: *logging
   caddy:
@@ -49,9 +49,9 @@ services:
     environment:
       DATA_DIR: /data
       DATABASE_URL: file:/database/bookroom.sqlite
-      NODE_OPTIONS: --max-old-space-size=224
+      NODE_OPTIONS: --max-old-space-size=1024
     volumes: [resources:/data, sqlite_database:/database]
-    mem_limit: 448m
+    mem_limit: 1536m
     logging: *logging
 volumes:
   # Retain the old PostgreSQL volume for rollback. Never run down -v or volume prune.

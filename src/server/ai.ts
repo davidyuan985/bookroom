@@ -162,14 +162,23 @@ export type NotebookSourceCitation = {
   excerpt: string;
 };
 
+export type SamplingNotice = {
+  title: string;
+  locators: string[];
+};
+
 export function buildNotebookContext(
   question: string,
   history: { role: "user" | "assistant"; content: string }[],
   chunks: NotebookInputChunk[],
   activeResourceId?: string,
   activeLocator?: string,
+  samplingNotices: SamplingNotice[] = [],
 ) {
   const maxBytes = aiLimits.notebookContextBytes;
+  const samplingBlock = samplingNotices.length
+    ? `\n4. 抽样大部头教材边界与智能补充规则：\n   - 以下资料受体积限制仅提取了目录与部分抽样页码片段，并非全书全文：${samplingNotices.map((s) => `《${s.title}》（已覆盖：${s.locators.slice(0, 6).join("、")}${s.locators.length > 6 ? ` 等 ${s.locators.length} 页` : ""}）`).join("；")}。\n   - 若问题命中已抽样片段，请优先严格依据原文作答并标注 [片段ID]；\n   - 若问题涉及未在抽样片段中的章节、定理或推导（例如《数学分析》后续未抽样章节），**必须先明确提醒“当前抽样片段未覆盖该章节原文”**，再结合严谨的数学/学科知识补充完整推导或核心要点，并提示同学对照目录查阅原书或翻到对应页使用「当前页识别」继续追问。`
+    : "";
   const system = `你正在书房（Bookroom）的 Notebook 伴读工作台担任课程助教，同时阅读同学勾选的多份同科目资料。
 
 请遵循以下原则：
@@ -180,7 +189,7 @@ export function buildNotebookContext(
 2. 教学表达与排版：
    - 先给直接结论，再用清晰的小标题或分点解释关键机制、对比差异或解题思路。
 3. 延伸追问：
-   - 回答最后单独附一节 \`### 还可以继续往下问\`，给出 2–3 个紧扣所选资料的后续问题。`;
+   - 回答最后单独附一节 \`### 还可以继续往下问\`，给出 2–3 个紧扣所选资料的后续问题。${samplingBlock}`;
   const messages: Message[] = [
     { role: "system", content: system },
     ...clampHistory(history),
@@ -752,6 +761,7 @@ export async function askNotebook(req: Request, user: Member) {
   }
 
   const allChunks: NotebookInputChunk[] = [];
+  const samplingNotices: SamplingNotice[] = [];
   for (const rid of uniqueResourceIds) {
     const r = resourceMap.get(rid)!;
     let extracted = await preparedResourceText(r.id);
@@ -761,6 +771,12 @@ export async function askNotebook(req: Request, user: Member) {
       } catch {
         extracted = { chunks: [], truncated: false, prepared: false };
       }
+    }
+    if (extracted.truncated && extracted.chunks.length > 0) {
+      samplingNotices.push({
+        title: r.title,
+        locators: extracted.chunks.map((c) => c.locator),
+      });
     }
     for (const c of extracted.chunks) {
       allChunks.push({
@@ -850,6 +866,7 @@ export async function askNotebook(req: Request, user: Member) {
       allChunks,
       data.activeResourceId,
       data.activeLocator,
+      samplingNotices,
     );
     const response = await callModel(ctx.messages);
     const known = new Set(ctx.sources.map((s) => s.id));

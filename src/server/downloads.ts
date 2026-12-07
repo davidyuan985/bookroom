@@ -7,11 +7,12 @@ import { db } from "./db";
 import { fail, HttpError } from "./errors";
 import { canAccessScopedItem } from "./visibility";
 
-let zipActive = false;
+let activeZipJobs = 0;
+const MAX_ZIP_CONCURRENCY = 4;
 
 export async function awaitZipSlot(signal: AbortSignal, timeoutMs = 4000) {
   const deadline = Date.now() + timeoutMs;
-  while (zipActive) {
+  while (activeZipJobs >= MAX_ZIP_CONCURRENCY) {
     if (signal.aborted) fail(400, "下载请求已取消");
     if (Date.now() >= deadline) {
       throw new HttpError(429, "当前有多位同学同时打包下载，请数秒后重试", {
@@ -39,14 +40,14 @@ async function streamAssetsAsZip(
 ): Promise<Response> {
   await awaitZipSlot(req.signal);
   if (req.signal.aborted) fail(400, "下载请求已取消");
-  zipActive = true;
+  activeZipJobs++;
   return (async () => {
     let archive: import("archiver").ZipArchive;
     try {
       const { ZipArchive } = await import("archiver");
       archive = new ZipArchive({ zlib: { level: 0 } });
     } catch (error) {
-      zipActive = false;
+      activeZipJobs = Math.max(0, activeZipJobs - 1);
       throw error;
     }
     let aborted = false;
@@ -56,7 +57,7 @@ async function streamAssetsAsZip(
       if (released) return;
       released = true;
       aborted = true;
-      zipActive = false;
+      activeZipJobs = Math.max(0, activeZipJobs - 1);
       req.signal.removeEventListener("abort", abort);
       for (const source of sources) source.destroy();
       sources.clear();

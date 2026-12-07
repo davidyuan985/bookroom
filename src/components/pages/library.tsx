@@ -923,6 +923,11 @@ export function CoursesPage() {
       page: number;
       pageSize: number;
     }>(`/courses?page=${page}&limit=50`),
+    recommendedCourses = useApi<{
+      major: string | null;
+      college: string | null;
+      items: (Course & { recommendReason?: string })[];
+    }>("/courses/recommended?limit=6"),
     [error, setError] = useState(""),
     [busy, setBusy] = useState("");
   const allItems = courses.data?.items ?? [];
@@ -1100,6 +1105,49 @@ export function CoursesPage() {
         <Loading />
       ) : allItems.length ? (
         <div className="courses-sections">
+          {Boolean(recommendedCourses.data?.items.length) && (
+            <section>
+              <div className="section-title">
+                <h2>
+                  {recommendedCourses.data?.major
+                    ? `为你推荐 · ${recommendedCourses.data.major}`
+                    : "推荐科目"}
+                  <span className="tiny-label">
+                    RECOMMENDED · {recommendedCourses.data!.items.length}
+                  </span>
+                </h2>
+              </div>
+              <div className={`course-grid view-${viewSize}`}>
+                {recommendedCourses.data!.items.map((c) => (
+                  <section className="course-card" key={`rec-${c.id}`}>
+                    <div className="course-card-head">
+                      <span className="course-icon-badge">
+                        <CourseIcon iconKey={c.iconKey} size={24} strokeWidth={1.6} />
+                      </span>
+                      <span className="badge">
+                        {c.recommendReason || `${c.parent?.name ?? ""} · 推荐`}
+                      </span>
+                    </div>
+                    <h2>{c.name}</h2>
+                    <p>{c.description || "一起整理资料，也一起解决问题。"}</p>
+                    <span className="muted">{c.resourceCount} 份资料</span>
+                    <div className="course-actions">
+                      <Link className="button secondary" href={`/courses/${c.id}`}>
+                        查看资料
+                      </Link>
+                      <button
+                        className="button"
+                        disabled={busy === c.id}
+                        onClick={() => toggleFollow(c.id)}
+                      >
+                        关注科目
+                      </button>
+                    </div>
+                  </section>
+                ))}
+              </div>
+            </section>
+          )}
           <section>
             <div className="section-title">
               <h2>

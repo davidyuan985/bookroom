@@ -4,12 +4,12 @@ import { fail } from "./errors";
 
 const ZIP_FORMATS = new Set<FileFormat>(["docx", "xlsx", "pptx", "epub"]);
 const DANGEROUS_ZIP_EXT =
-  /\.(?:exe|dll|bat|cmd|ps1|vbs|vbe|js|jse|wsf|wsh|scr|msi|com|sh|bin)$/i;
+  /\.(?:exe|dll|bat|cmd|ps1|vbs|vbe|js|jse|wsf|wsh|scr|msi|com|sh)$/i;
 const PDF_DANGER_PATTERNS = [
   /\/Launch\b/,
-  /\/JavaScript\b/,
-  /\/JS\b/,
-  /\/RichMedia\b/,
+  /\/S\s*\/JavaScript\b/,
+  /\/OpenAction\b[\s\S]{0,160}\/JS\b/,
+  /\/AA\b[\s\S]{0,160}\/JS\b/,
 ];
 
 function isValidMp3Header(head: Buffer): boolean {
@@ -121,12 +121,20 @@ async function scanZipPackage(path: string, format: FileFormat): Promise<void> {
       });
       zipfile.on("entry", (entry) => {
         entries++;
-        if (entries > 4000) {
+        if (entries > 12000) {
           failWith("安全审查未通过：压缩文档包含过多条目");
           return;
         }
+        if (
+          entry.compressedSize > 0 &&
+          entry.uncompressedSize > 20 * 1024 * 1024 &&
+          entry.uncompressedSize / entry.compressedSize > 120
+        ) {
+          failWith("安全审查未通过：检测到异常高压缩比压缩炸弹");
+          return;
+        }
         totalUncompressed += entry.uncompressedSize;
-        if (totalUncompressed > 256 * 1024 * 1024) {
+        if (totalUncompressed > 512 * 1024 * 1024) {
           failWith("安全审查未通过：压缩文档展开体积超出安全上限");
           return;
         }

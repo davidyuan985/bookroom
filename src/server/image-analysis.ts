@@ -1,8 +1,8 @@
 import sharp from "sharp";
 import { assetPath } from "./storage";
 import { fail } from "./errors";
-sharp.cache({ memory: 16, files: 0, items: 10 });
-sharp.concurrency(1);
+sharp.cache({ memory: 64, files: 0, items: 20 });
+sharp.concurrency(2);
 export async function analysisCopy(key: string, side = 1024) {
   try {
     let buffer = await sharp(assetPath(key, "blob"), {
@@ -43,8 +43,8 @@ export async function pdfAnalysisCopies(
   side = 1024,
 ) {
   const path = assetPath(key, "blob");
-  if ((await stat(path)).size > 32 * 1024 ** 2)
-    fail(413, "扫描PDF分析仅支持32MiB以内的文件");
+  if ((await stat(path)).size > 128 * 1024 ** 2)
+    fail(413, "扫描PDF分析仅支持128MiB以内的文件");
   const canvas = await import("@napi-rs/canvas");
   Object.assign(globalThis, {
     DOMMatrix: canvas.DOMMatrix,
@@ -59,11 +59,11 @@ export async function pdfAnalysisCopies(
     disableAutoFetch: true,
     disableStream: true,
   });
-  const deadline = setTimeout(() => void task.destroy(), 15000);
+  const deadline = setTimeout(() => void task.destroy(), 30000);
   try {
     const doc = await task.promise;
     const images: { page: number; url: string }[] = [];
-    for (const number of pages.slice(0, 3)) {
+    for (const number of pages.slice(0, 8)) {
       if (number < 1 || number > doc.numPages) continue;
       const page = await doc.getPage(number);
       const original = page.getViewport({ scale: 1 });
