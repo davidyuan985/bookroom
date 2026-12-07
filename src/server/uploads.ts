@@ -25,7 +25,7 @@ import {
   dayStart,
 } from "./resource-fields";
 import { publishResource } from "./imports";
-import { arrange } from "./ai";
+import { arrange, preparePublishedResource } from "./ai";
 import { notify } from "./community";
 import { reserveUsage } from "./usage";
 import {
@@ -436,6 +436,7 @@ export async function uploads(req: Request, parts: string[], user: Member) {
           }
         }
       });
+      void preparePublishedResource(key).catch(() => {});
       return json(await uploadDetail(key, user));
     }
     if (parts[2] === "arrange")

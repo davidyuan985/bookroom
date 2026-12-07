@@ -1213,3 +1213,98 @@ export async function runWorkerOnce() {
   }
   return true;
 }
+
+/** Extracts text (or falls back to model vision sampling for scanned PDFs) right after publish. */
+export async function preparePublishedResource(resourceId: string) {
+  if (!contentPolicy().cloudProcessing) return;
+  try {
+    await resourceText(resourceId);
+  } catch {
+    return;
+  }
+  if (!process.env.DEEPSEEK_API_KEY?.trim()) return;
+
+  const assets = await db.asset.findMany({
+    where: { resourceId, complete: true, format: "pdf" },
+    orderBy: { order: "asc" },
+    select: {
+      id: true,
+      storageKey: true,
+      sha256: true,
+      fileSize: true,
+      textCache: true,
+    },
+  });
+
+  for (const asset of assets) {
+    const cache = asset.textCache as {
+      version?: number;
+      chunks?: unknown[];
+    } | null;
+    if (
+      cache?.version === textCacheVersion &&
+      Array.isArray(cache.chunks) &&
+      cache.chunks.length > 0
+    ) {
+      continue;
+    }
+    if (!asset.storageKey || asset.fileSize > 64 * 1024 ** 2) continue;
+    try {
+      const sampled = await pdfAnalysisCopies(asset.storageKey);
+      if (!sampled.images.length) continue;
+      const model = await callModel(
+        [
+          {
+            role: "system",
+            content:
+              '你是资料解析助手。请提取以下采样 PDF 页面中的标题、正文要点、公式文字与目录结构，严格输出 JSON：{"pages":[{"page":页码数字,"text":"本页核心文本（不超过1200字）"}]}。不要输出多余解释。',
+          },
+          {
+            role: "user",
+            content: [
+              {
+                type: "text",
+                text: `该 PDF 共 ${sampled.totalPages} 页，采样了第 ${sampled.images.map((i) => i.page).join("、")} 页，请逐页整理可读正文用于站内检索与伴读。`,
+              },
+              ...sampled.images.map((img) => ({
+                type: "image_url" as const,
+                image_url: { url: img.url, detail: "low" as const },
+              })),
+            ],
+          },
+        ],
+        true,
+      );
+      const parsed = z
+        .object({
+          pages: z.array(
+            z.object({
+              page: z.number().int().min(1),
+              text: z.string().trim().min(1).max(2000),
+            }),
+          ),
+        })
+        .safeParse(JSON.parse(model.content));
+      if (!parsed.success || !parsed.data.pages.length) continue;
+      const chunks = parsed.data.pages.map((p, idx) => ({
+        id: `${asset.id}-m-${idx}`,
+        locator: `第 ${p.page} 页`,
+        text: p.text,
+      }));
+      await db.asset.update({
+        where: { id: asset.id },
+        data: {
+          textCache: {
+            version: textCacheVersion,
+            source: "model",
+            sourceSha256: asset.sha256,
+            truncated: sampled.totalPages > sampled.images.length,
+            chunks,
+          },
+        },
+      });
+    } catch {
+      // keep non-fatal on background publish parse
+    }
+  }
+}
