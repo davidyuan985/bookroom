@@ -1,4 +1,3 @@
-import "dotenv/config";
 import { db } from "../src/server/db";
 import { CAU_CATEGORY_SPECS, CAU_COURSE_SEEDS } from "../src/lib/cau-catalog";
 
