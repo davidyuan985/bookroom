@@ -105,7 +105,7 @@ export function UploadPage() {
       return;
     }
     for (const f of next) {
-      if (!/\.(pdf|epub|txt|docx|pptx|xlsx|mp3|jpe?g|png|webp)$/i.test(f.name)) {
+      if (!/\.(pdf|epub|txt|docx|pptx?|xlsx|mp3|jpe?g|png|webp)$/i.test(f.name)) {
         setError(`暂不支持 ${f.name} 的格式。`);
         return;
       }
@@ -244,12 +244,12 @@ export function UploadPage() {
           >
             <Upload size={30} />
             <strong>选择文件，或拖到这里</strong>
-            <span>PDF、EPUB、DOCX、TXT、PPTX、XLSX、MP3、JPG、PNG、WebP</span>
+            <span>PDF、EPUB、DOCX、TXT、PPT/PPTX、XLSX、MP3、JPG、PNG、WebP</span>
             <small>文档/音频最多 200MiB，TXT 10MiB，图片每张 20MiB</small>
             <input
               type="file"
               multiple
-              accept=".pdf,.epub,.docx,.txt,.pptx,.xlsx,.mp3,.jpg,.jpeg,.png,.webp"
+              accept=".pdf,.epub,.docx,.txt,.ppt,.pptx,.xlsx,.mp3,.jpg,.jpeg,.png,.webp"
               aria-label="选择上传文件"
               disabled={busy}
               onChange={(e) => {

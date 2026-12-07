@@ -28,6 +28,7 @@ ENV DATA_DIR=/data DATABASE_URL=file:/database/bookroom.sqlite NODE_OPTIONS=--ma
 CMD ["pnpm", "db:migrate"]
 
 FROM base AS runner
+RUN apt-get update && apt-get install -y --no-install-recommends libreoffice-impress libreoffice-common fonts-wqy-microhei && rm -rf /var/lib/apt/lists/*
 ENV NODE_ENV=production HOSTNAME=0.0.0.0 PORT=3000 DATA_DIR=/data DATABASE_URL=file:/database/bookroom.sqlite NODE_OPTIONS=--max-old-space-size=224 MALLOC_ARENA_MAX=2
 RUN mkdir -p /data /database && chown node:node /data /database
 COPY --from=build --chown=node:node /app/.next/standalone ./

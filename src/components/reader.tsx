@@ -33,10 +33,12 @@ export function DocumentPreview({
   dark?: boolean;
   jumpTrigger?: { page: number; seq: number } | null;
 }) {
-  if (r.format === "pdf") {
+  if (r.format === "pdf" || r.format === "ppt" || r.format === "pptx") {
     return (
       <PDFReader
         id={r.id}
+        pdfUrl={r.format === "pdf" ? undefined : `/api/files/${r.id}?preview=pdf`}
+        progressFormat={r.format}
         initial={initial}
         onProgress={onProgress}
         jumpTrigger={jumpTrigger}
@@ -122,7 +124,7 @@ export function ReaderPage({ id }: { id: string }) {
   const save = useCallback(
     (p: Progress) => {
       setActiveLocator(
-        p.format === "pdf"
+        ["pdf", "ppt", "pptx"].includes(p.format)
           ? `第 ${p.position} 页`
           : ["jpg", "png", "webp"].includes(p.format)
             ? `图片 ${Number(p.position) + 1}`
@@ -235,9 +237,18 @@ type ReaderProps = {
   initial: Progress | null;
   onProgress: (p: Progress) => void;
   jumpTrigger?: { page: number; seq: number } | null;
+  pdfUrl?: string;
+  progressFormat?: Progress["format"];
 };
 
-function PDFReader({ id, initial, onProgress, jumpTrigger }: ReaderProps) {
+function PDFReader({
+  id,
+  initial,
+  onProgress,
+  jumpTrigger,
+  pdfUrl,
+  progressFormat = "pdf",
+}: ReaderProps) {
   const [doc, setDoc] = useState<PDFDocumentProxy | null>(null),
     [page, setPage] = useState(Number(initial?.position) || 1),
     [error, setError] = useState(""),
@@ -270,7 +281,7 @@ function PDFReader({ id, initial, onProgress, jumpTrigger }: ReaderProps) {
       .then((pdf) => {
         pdf.GlobalWorkerOptions.workerSrc = "/pdf.worker.min.mjs";
         const task = pdf.getDocument({
-          url: `/api/files/${id}`,
+          url: pdfUrl || `/api/files/${id}`,
           withCredentials: true,
           disableAutoFetch: true,
           disableStream: true,
@@ -296,7 +307,7 @@ function PDFReader({ id, initial, onProgress, jumpTrigger }: ReaderProps) {
       alive = false;
       void loading?.destroy();
     };
-  }, [id]);
+  }, [id, pdfUrl]);
   useEffect(() => {
     const el = container.current;
     if (!el) return;
@@ -345,7 +356,7 @@ function PDFReader({ id, initial, onProgress, jumpTrigger }: ReaderProps) {
         if (!cancelled) {
           setRendering(false);
           onProgress({
-            format: "pdf",
+            format: progressFormat,
             position: String(page),
             percentage: Math.round((page / doc.numPages) * 100),
           });
@@ -361,7 +372,7 @@ function PDFReader({ id, initial, onProgress, jumpTrigger }: ReaderProps) {
       cancelled = true;
       task?.cancel();
     };
-  }, [doc, page, width, onProgress]);
+  }, [doc, page, width, onProgress, progressFormat]);
   return (
     <div className="pdf-reader" ref={container}>
       <ErrorBox message={error} />

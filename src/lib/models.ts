@@ -244,7 +244,7 @@ export type Notice = {
   createdAt: string;
 };
 export type Progress = {
-  format: "pdf" | "epub" | "txt" | "docx" | "pptx" | "xlsx" | "mp3" | "jpg" | "png" | "webp";
+  format: "pdf" | "epub" | "txt" | "docx" | "ppt" | "pptx" | "xlsx" | "mp3" | "jpg" | "png" | "webp";
   position: string;
   percentage: number;
 };

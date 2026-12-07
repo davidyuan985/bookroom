@@ -112,4 +112,17 @@ describe("upload security scan", () => {
       inspectStoredAsset(rawBytesWithSlashJs, "pdf", 48),
     ).resolves.toBeUndefined();
   });
+
+  it("validates legacy OLE2 .ppt magic header", async () => {
+    const validPpt = tempFile(
+      "ok.ppt",
+      Buffer.from([0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1, 0x00]),
+    );
+    await expect(inspectStoredAsset(validPpt, "ppt", 9)).resolves.toBeUndefined();
+
+    const fakePpt = tempFile("fake.ppt", "MZ\x90\x00not a ppt");
+    await expect(inspectStoredAsset(fakePpt, "ppt", 13)).rejects.toThrow(
+      /文件头与 PPT 格式不符/,
+    );
+  });
 });

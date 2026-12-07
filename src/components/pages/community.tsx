@@ -115,7 +115,7 @@ export function ResourcePage({ id, user }: { id: string; user: User }) {
   if (!resource.data)
     return <ErrorBox message={resource.error || "这份内容暂时无法访问"} />;
   const r = resource.data,
-    readable = ["pdf", "epub", "txt", "docx", "jpg", "png", "webp"].includes(
+    readable = ["pdf", "epub", "txt", "docx", "ppt", "pptx", "jpg", "png", "webp"].includes(
       r.format,
     );
   const canManage = user.id === r.uploadedBy.id || user.role === "ADMIN";

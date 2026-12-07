@@ -26,6 +26,7 @@ const FORMAT_META: Record<
   docx: { label: "DOCX", tone: "fmt-docx", Icon: FileType2 },
   epub: { label: "EPUB", tone: "fmt-epub", Icon: BookOpen },
   txt: { label: "TXT", tone: "fmt-txt", Icon: AlignLeft },
+  ppt: { label: "PPT", tone: "fmt-pptx", Icon: Presentation },
   pptx: { label: "PPTX", tone: "fmt-pptx", Icon: Presentation },
   xlsx: { label: "XLSX", tone: "fmt-xlsx", Icon: FileSpreadsheet },
   mp3: { label: "MP3", tone: "fmt-mp3", Icon: Headphones },

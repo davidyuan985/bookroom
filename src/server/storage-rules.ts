@@ -15,6 +15,7 @@ const formats = [
   "epub",
   "txt",
   "docx",
+  "ppt",
   "pptx",
   "xlsx",
   "mp3",

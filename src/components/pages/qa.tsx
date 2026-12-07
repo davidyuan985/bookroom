@@ -16,8 +16,8 @@ const QA_ITEMS = [
   {
     icon: BookOpen,
     tag: "READING & DOWNLOAD",
-    q: "在线阅读打不开、加载慢，或者 MP3 / PPTX 怎么看？",
-    a: "本站对 PDF / EPUB / DOCX / TXT / 图片支持浏览器直接在线阅读，并自动保存页码与百分比进度。十兆以上扫描件或合集推荐直接点击详情页的「下载原文件」；多份资料可在课程页或书架页勾选「批量下载」一键打包成 ZIP。听力 MP3 与 PPTX / XLSX 采用纯原件下载模式，点击下载即可用本地播放器或办公软件流畅使用。",
+    q: "在线阅读打不开、加载慢，或者 MP3 / XLSX 怎么看？",
+    a: "本站对 PDF / EPUB / DOCX / PPT / PPTX / TXT / 图片支持浏览器直接在线阅读，并自动保存页码与百分比进度。十兆以上扫描件或合集推荐直接点击详情页的「下载原文件」；多份资料可在课程页或书架页勾选「批量下载」一键打包成 ZIP。听力 MP3 与 XLSX 采用纯原件下载模式，点击下载即可用本地播放器或办公软件流畅使用。",
   },
   {
     icon: Sparkles,
@@ -29,7 +29,7 @@ const QA_ITEMS = [
     icon: ShieldCheck,
     tag: "UPLOAD & SECURITY",
     q: "自己上传资料安全吗？文件类型找不到对应科目怎么办？",
-    a: "允许上传的资料格式（PDF、EPUB、TXT、DOCX、PPTX、XLSX、MP3、JPG/PNG/WEBP）在上库与分片校验阶段都会经过严格的文件头魔数校验、ZIP 容器内嵌脚本检查、SVG 阻断与 SHA-256 一致性检查。在上传页（/uploads）的课程选择旁，现在可以直接点击「+ 新建科目」即时创建一/二级课程，不会清空已经选中的待传文件。",
+    a: "允许上传的资料格式（PDF、EPUB、TXT、DOCX、PPT、PPTX、XLSX、MP3、JPG/PNG/WEBP）在上库与分片校验阶段都会经过严格的文件头魔数校验、ZIP 容器内嵌脚本检查、SVG 阻断与 SHA-256 一致性检查。在上传页（/uploads）的课程选择旁，现在可以直接点击「+ 新建科目」即时创建一/二级课程，不会清空已经选中的待传文件。",
   },
   {
     icon: Lock,

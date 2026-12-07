@@ -211,6 +211,17 @@ export async function inspectStoredAsset(
     return;
   }
 
+  if (format === "ppt") {
+    const oleMagic = [0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1];
+    if (
+      head.length < oleMagic.length ||
+      oleMagic.some((b, i) => head[i] !== b)
+    ) {
+      fail(422, "安全审查未通过：文件头与 PPT 格式不符");
+    }
+    return;
+  }
+
   if (format === "mp3") {
     if (!isValidMp3Header(head)) {
       fail(422, "安全审查未通过：文件头与 MP3 音频格式不符");

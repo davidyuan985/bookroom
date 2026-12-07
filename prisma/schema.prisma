@@ -22,6 +22,7 @@ enum FileFormat {
   epub
   txt
   docx
+  ppt
   pptx
   xlsx
   mp3

@@ -18,6 +18,7 @@ import type { FileFormat } from "@prisma/client";
 import { toWebBytes } from "./byte-stream";
 import type { Member } from "./auth";
 import { canAccessScopedItem } from "./visibility";
+import { ensureSlidePreviewPdf } from "./ppt-preview";
 
 const safeId = /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i;
 const storageName = /^([a-f0-9-]{36})\.(part|blob)$/i;
@@ -203,6 +204,7 @@ const types: Record<FileFormat, string> = {
   txt: "text/plain; charset=utf-8",
   docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
   xlsx: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+  ppt: "application/vnd.ms-powerpoint",
   pptx: "application/vnd.openxmlformats-officedocument.presentationml.presentation",
   mp3: "audio/mpeg",
 };
@@ -240,15 +242,41 @@ export async function serveStored(
   name: string,
   format: FileFormat,
 ) {
-  const r = { assetKey: key, fileSize: size, title: name, format };
+  const reqUrl = new URL(req.url);
+  const wantSlidePdf =
+    reqUrl.searchParams.get("preview") === "pdf" &&
+    (format === "ppt" || format === "pptx");
+  let effectiveFormat: FileFormat = format;
+  let effectiveSize = size;
+  let previewFilePath: string | null = null;
+  if (wantSlidePdf) {
+    if (!key) missing();
+    const preview = await ensureSlidePreviewPdf(
+      dataDir(),
+      assetPath(key, "blob"),
+      key,
+      format,
+    );
+    previewFilePath = preview.path;
+    effectiveSize = preview.size;
+    effectiveFormat = "pdf";
+  }
+
+  const r = {
+    assetKey: key,
+    fileSize: effectiveSize,
+    title: wantSlidePdf ? name.replace(/\.(pptx?|PPTX?)$/, "") + ".pdf" : name,
+    format: effectiveFormat,
+  };
   const rangeHeader = req.headers.get("range");
   const [start, end] =
     rangeHeader === null
       ? [0, r.fileSize - 1]
       : byteRange(rangeHeader, r.fileSize);
   const download =
-    new URL(req.url).searchParams.get("download") === "1" ||
-    ["docx", "xlsx", "pptx", "mp3"].includes(r.format);
+    !wantSlidePdf &&
+    (reqUrl.searchParams.get("download") === "1" ||
+      ["docx", "xlsx", "ppt", "pptx", "mp3"].includes(r.format));
   const fileName = encodeURIComponent(
     r.title.toWellFormed().replace(/[\\/:*?"<>|\x00-\x1F]/g, "_"),
   ).replace(/['()*]/g, (c) => "%" + c.charCodeAt(0).toString(16));
@@ -272,7 +300,9 @@ export async function serveStored(
       "Content-Range",
       "bytes " + start + "-" + end + "/" + r.fileSize,
     );
-  const file = await openAsset(r.assetKey, r.fileSize);
+  const file = previewFilePath
+    ? await open(previewFilePath, "r")
+    : await openAsset(r.assetKey, r.fileSize);
   if (req.method === "HEAD") {
     await file.close();
     return new Response(null, {

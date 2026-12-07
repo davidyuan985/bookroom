@@ -417,6 +417,7 @@ export async function library(
             "epub",
             "txt",
             "docx",
+            "ppt",
             "pptx",
             "xlsx",
             "mp3",
