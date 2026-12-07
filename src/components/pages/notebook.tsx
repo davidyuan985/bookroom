@@ -104,6 +104,7 @@ export function NotebookPage() {
     seq: number;
   } | null>(null);
   const [question, setQuestion] = useState("");
+  const [activePreset, setActivePreset] = useState<NotebookPresetKey | null>(null);
   const [turns, setTurns] = useState<Turn[]>([]);
   const [busy, setBusy] = useState(false);
   const [elapsedSec, setElapsedSec] = useState(0);
@@ -121,6 +122,7 @@ export function NotebookPage() {
   const attemptRef = useRef<{ question: string; key: string } | null>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
   const dockRef = useRef<HTMLDivElement>(null);
+  const inputRef = useRef<HTMLTextAreaElement>(null);
   const hydratedCourseRef = useRef<string>("");
   const lastScrollYRef = useRef<number>(0);
 
@@ -317,6 +319,7 @@ export function NotebookPage() {
     setSourceTypeFilter("ALL");
     setOnlyTextReady(false);
     setSourcePageLimit(12);
+    setActivePreset(null);
     attemptRef.current = null;
   }
 
@@ -358,15 +361,34 @@ export function NotebookPage() {
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
 
-  async function askQuestion(override?: string, preset?: NotebookPresetKey) {
-    const q = (override ?? question).trim();
-    if (!q || busy || !courseId || !selectedIds.length) return;
+  function selectPreset(pid: NotebookPresetKey) {
+    setActivePreset((prev) => (prev === pid ? null : pid));
+    setChatOpen(true);
+    setDockHidden(false);
+    setTimeout(() => inputRef.current?.focus(), 0);
+  }
+
+  async function askQuestion(override?: string) {
+    const rawText = (override ?? question).trim();
+    const presetMeta = activePreset
+      ? NOTEBOOK_PRESET_BUTTONS.find((p) => p.id === activePreset) ?? null
+      : null;
+    if ((!rawText && !presetMeta) || busy || !courseId || !selectedIds.length)
+      return;
+    const displayQuestion = presetMeta
+      ? rawText
+        ? `${presetMeta.label} · ${rawText}`
+        : presetMeta.label
+      : rawText;
+    const attemptSig = presetMeta ? `${presetMeta.id}:${rawText}` : rawText;
     const reuse =
-      attemptRef.current?.question === (preset ? `${preset}:${q}` : q)
+      attemptRef.current?.question === attemptSig
         ? attemptRef.current.key
         : crypto.randomUUID();
-    attemptRef.current = { question: preset ? `${preset}:${q}` : q, key: reuse };
+    attemptRef.current = { question: attemptSig, key: reuse };
     if (!override) setQuestion("");
+    const sentPreset = override ? null : presetMeta?.id ?? null;
+    if (!override) setActivePreset(null);
     setPickerOpen(false);
     setChatOpen(true);
     setDockHidden(false);
@@ -376,7 +398,8 @@ export function NotebookPage() {
       const res = await mutate<Answer>("/notebook/ask", {
         courseId,
         resourceIds: selectedIds,
-        ...(preset ? { preset } : { question: q }),
+        ...(sentPreset ? { preset: sentPreset } : {}),
+        ...(rawText ? { question: rawText } : {}),
         history: turns.slice(-4).map((t) => ({ role: t.role, content: t.content })),
         ...(activeResourceId ? { activeResourceId } : {}),
         ...(activeLocator ? { activeLocator } : {}),
@@ -386,12 +409,15 @@ export function NotebookPage() {
       setRemaining(res.remaining);
       setTurns((prev) => [
         ...prev,
-        { role: "user", content: q },
+        { role: "user", content: displayQuestion },
         { role: "assistant", content: res.answer, sources: res.sources },
       ]);
     } catch (e) {
       setError((e as Error).message);
-      if (!override) setQuestion(q);
+      if (!override) {
+        setQuestion(rawText);
+        if (sentPreset) setActivePreset(sentPreset);
+      }
     } finally {
       setBusy(false);
     }
@@ -627,16 +653,16 @@ export function NotebookPage() {
                 <div className="notebook-chat-intro">
                   <p>
                     当前已挂载 <strong>{selectedIds.length}</strong>{" "}
-                    份本科目资料，点击下方例句或输入问题即可开始：
+                    份本科目资料，点击下方功能先装入输入框补充要求，或直接提问：
                   </p>
                   <div className="notebook-preset-grid">
                     {NOTEBOOK_PRESET_BUTTONS.map(({ id: pid, label, desc, Icon }) => (
                       <button
                         key={pid}
                         type="button"
-                        className="notebook-preset-card"
+                        className={`notebook-preset-card ${activePreset === pid ? "selected" : ""}`}
                         disabled={busy || !selectedIds.length}
-                        onClick={() => void askQuestion(label, pid)}
+                        onClick={() => selectPreset(pid)}
                       >
                         <span className="notebook-preset-icon">
                           <Icon size={16} strokeWidth={1.8} />
@@ -896,9 +922,9 @@ export function NotebookPage() {
               <button
                 key={`dock-${pid}`}
                 type="button"
-                className="notebook-preset-pill"
+                className={`notebook-preset-pill ${activePreset === pid ? "selected" : ""}`}
                 disabled={busy || !selectedIds.length}
-                onClick={() => void askQuestion(label, pid)}
+                onClick={() => selectPreset(pid)}
               >
                 <Icon size={13} strokeWidth={1.9} />
                 <span>{label}</span>
@@ -980,33 +1006,63 @@ export function NotebookPage() {
               void askQuestion();
             }}
           >
-            <textarea
-              rows={1}
-              value={question}
-              maxLength={800}
-              disabled={busy}
-              placeholder={
-                selectedIds.length
-                  ? "围绕已选同科资料问 DeepSeek（Ctrl+Enter 发送）…"
-                  : "请先点左侧「来源」勾选至少 1 份含文本资料…"
-              }
-              onFocus={() => {
-                setInputFocused(true);
-                setDockHidden(false);
-              }}
-              onBlur={() => setInputFocused(false)}
-              onChange={(e) => setQuestion(e.target.value)}
-              onKeyDown={(e) => {
-                if ((e.ctrlKey || e.metaKey) && e.key === "Enter") {
-                  e.preventDefault();
-                  void askQuestion();
+            <div className="notebook-input-box">
+              {activePreset && (() => {
+                const meta = NOTEBOOK_PRESET_BUTTONS.find(
+                  (p) => p.id === activePreset,
+                );
+                if (!meta) return null;
+                const PresetIcon = meta.Icon;
+                return (
+                  <span className="notebook-input-capsule">
+                    <PresetIcon size={13} strokeWidth={2} />
+                    <span>{meta.label}</span>
+                    <button
+                      type="button"
+                      className="notebook-capsule-close"
+                      aria-label={`移除 ${meta.label}`}
+                      onClick={() => setActivePreset(null)}
+                    >
+                      <X size={12} />
+                    </button>
+                  </span>
+                );
+              })()}
+              <textarea
+                ref={inputRef}
+                rows={1}
+                value={question}
+                maxLength={800}
+                disabled={busy}
+                placeholder={
+                  !selectedIds.length
+                    ? "请先点左侧「来源」勾选至少 1 份含文本资料…"
+                    : activePreset
+                      ? "补充章节范围、题型或具体要求（也可直接发送）…"
+                      : "围绕已选同科资料问 DeepSeek（Ctrl+Enter 发送）…"
                 }
-              }}
-            />
+                onFocus={() => {
+                  setInputFocused(true);
+                  setDockHidden(false);
+                }}
+                onBlur={() => setInputFocused(false)}
+                onChange={(e) => setQuestion(e.target.value)}
+                onKeyDown={(e) => {
+                  if ((e.ctrlKey || e.metaKey) && e.key === "Enter") {
+                    e.preventDefault();
+                    void askQuestion();
+                  }
+                }}
+              />
+            </div>
             <button
               type="submit"
               className="button"
-              disabled={busy || !question.trim() || !selectedIds.length}
+              disabled={
+                busy ||
+                (!question.trim() && !activePreset) ||
+                !selectedIds.length
+              }
             >
               {busy ? <LoaderCircle size={15} className="spin" /> : <Send size={15} />}
               发送

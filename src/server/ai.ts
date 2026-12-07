@@ -809,9 +809,12 @@ export async function askNotebook(req: Request, user: Member) {
       .strict(),
   );
   requireKey();
+  const extraQuestion = (data.question ?? "").trim();
   const promptQuestion = data.preset
-    ? NOTEBOOK_PRESETS[data.preset].prompt
-    : (data.question ?? "").trim();
+    ? extraQuestion
+      ? `${NOTEBOOK_PRESETS[data.preset].prompt}\n\n用户补充说明与范围要求：${extraQuestion}`
+      : NOTEBOOK_PRESETS[data.preset].prompt
+    : extraQuestion;
   if (!promptQuestion) fail(400, "请输入问题或选择预设功能");
 
   const subtree = await resolveCourseSubtreeIds(data.courseId);

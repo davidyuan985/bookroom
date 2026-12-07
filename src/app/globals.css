@@ -5083,6 +5083,60 @@ td small {
   opacity: 0.45;
   cursor: not-allowed;
 }
+.notebook-preset-pill.selected,
+.notebook-preset-card.selected {
+  border-color: var(--green);
+  background: color-mix(in srgb, var(--green) 14%, white);
+  box-shadow: 0 2px 10px rgba(45, 90, 65, 0.14);
+}
+.notebook-input-box {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: white;
+}
+.notebook-input-box:focus-within {
+  border-color: var(--green);
+}
+.notebook-input-box textarea {
+  flex: 1 1 200px;
+  min-width: 0;
+  border: none !important;
+  padding: 4px 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+}
+.notebook-input-capsule {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: var(--green);
+  color: white;
+  font-size: 12px;
+  font-weight: 500;
+  flex-shrink: 0;
+}
+.notebook-capsule-close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: rgba(255, 255, 255, 0.85);
+  cursor: pointer;
+}
+.notebook-capsule-close:hover {
+  color: white;
+}
 .notebook-preset-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -5895,6 +5949,15 @@ html[data-theme="dark"] .notebook-preset-card:hover:not(:disabled) {
 html[data-theme="dark"] .notebook-preset-icon {
   background: var(--surface-3);
   color: var(--green);
+}
+html[data-theme="dark"] .notebook-input-box {
+  background: var(--surface-2);
+  border-color: var(--line);
+}
+html[data-theme="dark"] .notebook-preset-pill.selected,
+html[data-theme="dark"] .notebook-preset-card.selected {
+  background: color-mix(in srgb, var(--green) 22%, var(--surface-3));
+  border-color: var(--green);
 }
 html[data-theme="dark"] .assistant-followup-btn:hover:not(:disabled) {
   border-color: var(--green);
