@@ -176,6 +176,32 @@ export type SamplingNotice = {
   locators: string[];
 };
 
+function parsePageNumber(locator?: string | null): number | null {
+  if (!locator) return null;
+  const m = /第\s*(\d+)\s*页/.exec(locator) || /(?:^|\b)(\d+)\b/.exec(locator);
+  if (!m) return null;
+  const n = Number(m[1]);
+  return Number.isInteger(n) && n >= 1 ? n : null;
+}
+
+function parseRequestedPageRange(question: string): [number, number] | null {
+  const rangeMatch =
+    /(?:第\s*|p\.?\s*)?(\d{1,4})\s*[-~—至到]\s*(\d{1,4})\s*页?/i.exec(
+      question,
+    );
+  if (rangeMatch) {
+    const a = Number(rangeMatch[1]);
+    const b = Number(rangeMatch[2]);
+    if (a >= 1 && b >= a) return [a, b];
+  }
+  const singleMatch = /第\s*(\d{1,4})\s*页/.exec(question);
+  if (singleMatch) {
+    const p = Number(singleMatch[1]);
+    if (p >= 1) return [p, p];
+  }
+  return null;
+}
+
 export function buildNotebookContext(
   question: string,
   history: { role: "user" | "assistant"; content: string }[],
@@ -183,6 +209,7 @@ export function buildNotebookContext(
   activeResourceId?: string,
   activeLocator?: string,
   samplingNotices: SamplingNotice[] = [],
+  preferNearbyPages = true,
 ) {
   const maxBytes = aiLimits.notebookContextBytes;
   const samplingBlock = samplingNotices.length
@@ -205,7 +232,10 @@ export function buildNotebookContext(
   ];
   const terms = tokenizeTerms(question);
   const distinctResources = new Set(chunks.map((c) => c.resourceId)).size;
-  const maxPerResource = distinctResources > 1 ? 4 : 8;
+  const maxPerResource = distinctResources > 1 ? 5 : 8;
+  const activePage = parsePageNumber(activeLocator);
+  const requestedRange = parseRequestedPageRange(question);
+  const wantsToc = /目录|章节|框架|大纲|全书|总结/.test(question);
 
   const ranked = chunks
     .map((c, index) => {
@@ -214,16 +244,36 @@ export function buildNotebookContext(
         (n, t) => n + (lower.includes(t) ? 1 : 0),
         0,
       );
+      const chunkPage = parsePageNumber(c.locator);
+      const rangeBoost =
+        requestedRange &&
+        chunkPage !== null &&
+        chunkPage >= requestedRange[0] &&
+        chunkPage <= requestedRange[1]
+          ? 150
+          : 0;
       const resourceBoost =
         activeResourceId && c.resourceId === activeResourceId ? 8 : 0;
-      const locatorBoost =
-        activeResourceId &&
-        c.resourceId === activeResourceId &&
-        activeLocator &&
-        c.locator === activeLocator
-          ? 80
-          : 0;
-      return { c, index, score: termScore + resourceBoost + locatorBoost };
+      let locatorBoost = 0;
+      if (activeResourceId && c.resourceId === activeResourceId) {
+        if (activeLocator && c.locator === activeLocator) {
+          locatorBoost = 120;
+        } else if (
+          preferNearbyPages &&
+          activePage !== null &&
+          chunkPage !== null
+        ) {
+          const dist = Math.abs(chunkPage - activePage);
+          if (dist <= 5) locatorBoost = 120 - dist * 15;
+        }
+      }
+      const tocBoost = wantsToc && c.locator === "全书目录" ? 40 : 0;
+      return {
+        c,
+        index,
+        score:
+          termScore + rangeBoost + resourceBoost + locatorBoost + tocBoost,
+      };
     })
     .sort((a, b) => b.score - a.score || a.index - b.index);
 
@@ -804,6 +854,7 @@ export async function askNotebook(req: Request, user: Member) {
           .optional(),
         activeResourceId: id.optional(),
         activeLocator: optionalText(200).optional(),
+        preferNearbyPages: z.boolean().optional(),
         requestKey: id,
       })
       .strict(),
@@ -865,6 +916,122 @@ export async function askNotebook(req: Request, user: Member) {
         resourceId: r.id,
         resourceTitle: r.title,
       });
+    }
+  }
+
+  const preferNearby = data.preferNearbyPages ?? true;
+  const activePage = parsePageNumber(data.activeLocator);
+  if (
+    preferNearby &&
+    data.activeResourceId &&
+    activePage !== null &&
+    uniqueResourceIds.includes(data.activeResourceId) &&
+    contentPolicy().cloudProcessing
+  ) {
+    const activeRes = resourceMap.get(data.activeResourceId);
+    const hasActivePage = allChunks.some(
+      (c) =>
+        c.resourceId === data.activeResourceId &&
+        parsePageNumber(c.locator) === activePage,
+    );
+    if (activeRes && !hasActivePage) {
+      try {
+        const pdfAsset = await db.asset.findFirst({
+          where: {
+            resourceId: data.activeResourceId,
+            complete: true,
+            format: "pdf",
+          },
+          orderBy: { order: "asc" },
+          select: { id: true, storageKey: true, sha256: true, fileSize: true, textCache: true },
+        });
+        if (pdfAsset?.storageKey && pdfAsset.fileSize <= 128 * 1024 ** 2) {
+          const targetPages = [
+            activePage - 2,
+            activePage - 1,
+            activePage,
+            activePage + 1,
+            activePage + 2,
+          ].filter((p) => p >= 1);
+          const windowCopies = await pdfAnalysisCopies(
+            pdfAsset.storageKey,
+            targetPages,
+          );
+          if (windowCopies.images.length) {
+            const ocr = await callModel(
+              [
+                {
+                  role: "system",
+                  content:
+                    '你是资料解析助手。请提取以下 PDF 页面中的标题、正文要点与公式文字，严格输出 JSON：{"pages":[{"page":页码数字,"text":"本页核心文本（不超过1200字）"}]}。',
+                },
+                {
+                  role: "user",
+                  content: [
+                    {
+                      type: "text",
+                      text: `请提取第 ${windowCopies.images.map((i) => i.page).join("、")} 页的核心文本。`,
+                    },
+                    ...windowCopies.images.map((img) => ({
+                      type: "image_url" as const,
+                      image_url: { url: img.url, detail: "low" as const },
+                    })),
+                  ],
+                },
+              ],
+              true,
+            );
+            const parsedOcr = z
+              .object({
+                pages: z.array(
+                  z.object({
+                    page: z.number().int().min(1),
+                    text: z.string().trim().min(1).max(2000),
+                  }),
+                ),
+              })
+              .safeParse(JSON.parse(ocr.content));
+            if (parsedOcr.success && parsedOcr.data.pages.length) {
+              const newChunks = parsedOcr.data.pages.map((p, idx) => ({
+                id: `${pdfAsset.id}-w${activePage}-${idx}`,
+                locator: `第 ${p.page} 页`,
+                text: p.text,
+              }));
+              for (const nc of newChunks) {
+                allChunks.push({
+                  ...nc,
+                  resourceId: data.activeResourceId,
+                  resourceTitle: activeRes.title,
+                });
+              }
+              const oldCache = (pdfAsset.textCache as {
+                chunks?: TextChunk[];
+                truncated?: boolean;
+              } | null) ?? { chunks: [], truncated: true };
+              const merged = [...(oldCache.chunks ?? [])];
+              for (const nc of newChunks) {
+                if (!merged.some((m) => m.locator === nc.locator)) {
+                  merged.push(nc);
+                }
+              }
+              await db.asset.update({
+                where: { id: pdfAsset.id },
+                data: {
+                  textCache: {
+                    version: textCacheVersion,
+                    source: "model-window",
+                    sourceSha256: pdfAsset.sha256,
+                    truncated: oldCache.truncated ?? true,
+                    chunks: merged,
+                  },
+                },
+              });
+            }
+          }
+        }
+      } catch {
+        // Non-fatal: continue with existing chunks
+      }
     }
   }
 
@@ -948,6 +1115,7 @@ export async function askNotebook(req: Request, user: Member) {
       data.activeResourceId,
       data.activeLocator,
       samplingNotices,
+      preferNearby,
     );
     const response = await callModel(ctx.messages);
     const known = new Set(ctx.sources.map((s) => s.id));

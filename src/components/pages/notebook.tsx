@@ -105,6 +105,7 @@ export function NotebookPage() {
   } | null>(null);
   const [question, setQuestion] = useState("");
   const [activePreset, setActivePreset] = useState<NotebookPresetKey | null>(null);
+  const [preferNearby, setPreferNearby] = useState(true);
   const [turns, setTurns] = useState<Turn[]>([]);
   const [busy, setBusy] = useState(false);
   const [elapsedSec, setElapsedSec] = useState(0);
@@ -403,6 +404,7 @@ export function NotebookPage() {
         history: turns.slice(-4).map((t) => ({ role: t.role, content: t.content })),
         ...(activeResourceId ? { activeResourceId } : {}),
         ...(activeLocator ? { activeLocator } : {}),
+        preferNearbyPages: preferNearby,
         requestKey: reuse,
       });
       attemptRef.current = null;
@@ -930,6 +932,20 @@ export function NotebookPage() {
                 <span>{label}</span>
               </button>
             ))}
+            <button
+              type="button"
+              className={`notebook-preset-pill ${preferNearby ? "selected" : ""}`}
+              style={{ marginLeft: "auto" }}
+              title="开启后将优先参考当前阅读页前后 ±5 页内容（支持扫描件按需补提）"
+              onClick={() => setPreferNearby((v) => !v)}
+            >
+              <BookOpen size={13} strokeWidth={1.9} />
+              <span>
+                {preferNearby
+                  ? `优先近邻页面${activeLocator ? `（${activeLocator}）` : ""}`
+                  : "全书均匀检索"}
+              </span>
+            </button>
           </div>
           <div className="notebook-composer-sources">
             <button
@@ -1038,8 +1054,8 @@ export function NotebookPage() {
                   !selectedIds.length
                     ? "请先点左侧「来源」勾选至少 1 份含文本资料…"
                     : activePreset
-                      ? "补充章节范围、题型或具体要求（也可直接发送）…"
-                      : "围绕已选同科资料问 DeepSeek（Ctrl+Enter 发送）…"
+                      ? `${preferNearby ? "优先参考近邻页面 · " : ""}补充章节/页码范围（如第120-150页）或具体要求（也可直接发送）…`
+                      : `${preferNearby ? "优先参考近邻页面 · " : ""}围绕已选资料提问，或指定页码如「第120-150页」（Ctrl+Enter 发送）…`
                 }
                 onFocus={() => {
                   setInputFocused(true);

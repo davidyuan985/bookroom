@@ -40,7 +40,7 @@ export async function extractBytes(
 ): Promise<Extracted> {
   const textLimit = limits?.maxText ?? maxText;
   const inputLimit = limits?.maxInput ?? maxInput;
-  const pageLimit = limits?.maxPages ?? 40;
+  const pageLimit = limits?.maxPages ?? 600;
   let truncated = false;
   const chunks: TextChunk[] = [];
   let count = 0;
@@ -167,6 +167,28 @@ export async function extractBytes(
     });
     const doc = await task.promise;
     try {
+      try {
+        const outline = await doc.getOutline();
+        if (Array.isArray(outline) && outline.length > 0) {
+          const tocLines: string[] = [];
+          const walkOutline = (items: typeof outline, depth = 0) => {
+            for (const item of items) {
+              if (tocLines.length >= 120) break;
+              const title = (item.title || "").trim();
+              if (title) tocLines.push(`${"  ".repeat(Math.min(depth, 3))}- ${title}`);
+              if (Array.isArray(item.items) && item.items.length) {
+                walkOutline(item.items, depth + 1);
+              }
+            }
+          };
+          walkOutline(outline);
+          if (tocLines.length) {
+            add(tocLines.join("\n"), "全书目录");
+          }
+        }
+      } catch {
+        // Ignore missing/malformed PDF outline
+      }
       const pages = Math.min(doc.numPages, pageLimit);
       if (doc.numPages > pages) truncated = true;
       for (let i = 1; i <= pages; i++) {
@@ -194,7 +216,7 @@ export async function resourceText(resourceId: string): Promise<Extracted> {
   if (extracting >= (lightOnly ? 1 : 2)) fail(429, "文本提取繁忙，请稍后重试");
   const extractLimits = lightOnly
     ? { maxInput: 64 * 1024 ** 2, maxPages: 16, maxText: 32000 }
-    : undefined;
+    : { maxInput: 128 * 1024 ** 2, maxPages: 600, maxText: 450000 };
   extracting++;
   try {
     const resource = await db.resource.findUniqueOrThrow({
@@ -216,7 +238,7 @@ export async function resourceText(resourceId: string): Promise<Extracted> {
             },
           ]
         : [];
-    let remaining = maxText;
+    let remaining = extractLimits?.maxText ?? maxText;
     const result: Extracted = { chunks: [], truncated: false };
     for (const asset of assets) {
       if (!asset.storageKey) continue;
