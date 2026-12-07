@@ -3,16 +3,20 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
+  AlertTriangle,
   BookOpen,
   ChevronDown,
   ChevronUp,
+  ClipboardCheck,
   Download,
   ExternalLink,
   FolderOpen,
   LoaderCircle,
   MessageSquareText,
+  Network,
   RotateCcw,
   Send,
+  Sigma,
   Sparkles,
   X,
 } from "lucide-react";
@@ -48,10 +52,30 @@ const PREVIEWABLE_FORMATS = new Set([
 ]);
 
 const NOTEBOOK_PRESET_BUTTONS = [
-  { id: "quiz", label: "随堂小检测" },
-  { id: "outline", label: "核心知识框架" },
-  { id: "mistakes", label: "重难点与易错点" },
-  { id: "formulas", label: "公式与例题精讲" },
+  {
+    id: "quiz",
+    label: "随堂小检测",
+    desc: "5 题巩固 + 文末解析",
+    Icon: ClipboardCheck,
+  },
+  {
+    id: "outline",
+    label: "核心知识框架",
+    desc: "章节定理与逻辑脉络",
+    Icon: Network,
+  },
+  {
+    id: "mistakes",
+    label: "重难点与易错点",
+    desc: "高频考点与条件边界",
+    Icon: AlertTriangle,
+  },
+  {
+    id: "formulas",
+    label: "公式与例题精讲",
+    desc: "核心公式推导与例题",
+    Icon: Sigma,
+  },
 ] as const;
 
 type NotebookPresetKey = (typeof NOTEBOOK_PRESET_BUTTONS)[number]["id"];
@@ -605,16 +629,22 @@ export function NotebookPage() {
                     当前已挂载 <strong>{selectedIds.length}</strong>{" "}
                     份本科目资料，点击下方例句或输入问题即可开始：
                   </p>
-                  <div className="notebook-starter-chips">
-                    {NOTEBOOK_PRESET_BUTTONS.map((p) => (
+                  <div className="notebook-preset-grid">
+                    {NOTEBOOK_PRESET_BUTTONS.map(({ id: pid, label, desc, Icon }) => (
                       <button
-                        key={p.id}
+                        key={pid}
                         type="button"
-                        className="assistant-followup-btn"
+                        className="notebook-preset-card"
                         disabled={busy || !selectedIds.length}
-                        onClick={() => void askQuestion(p.label, p.id)}
+                        onClick={() => void askQuestion(label, pid)}
                       >
-                        {p.label}
+                        <span className="notebook-preset-icon">
+                          <Icon size={16} strokeWidth={1.8} />
+                        </span>
+                        <span className="notebook-preset-text">
+                          <strong>{label}</strong>
+                          <small>{desc}</small>
+                        </span>
                       </button>
                     ))}
                   </div>
@@ -861,16 +891,17 @@ export function NotebookPage() {
         )}
 
         <div className="notebook-dock-bar">
-          <div className="notebook-starter-chips" style={{ marginBottom: 6 }}>
-            {NOTEBOOK_PRESET_BUTTONS.map((p) => (
+          <div className="notebook-preset-strip" role="group" aria-label="快捷指令">
+            {NOTEBOOK_PRESET_BUTTONS.map(({ id: pid, label, Icon }) => (
               <button
-                key={`dock-${p.id}`}
+                key={`dock-${pid}`}
                 type="button"
-                className="assistant-followup-btn"
+                className="notebook-preset-pill"
                 disabled={busy || !selectedIds.length}
-                onClick={() => void askQuestion(p.label, p.id)}
+                onClick={() => void askQuestion(label, pid)}
               >
-                {p.label}
+                <Icon size={13} strokeWidth={1.9} />
+                <span>{label}</span>
               </button>
             ))}
           </div>
