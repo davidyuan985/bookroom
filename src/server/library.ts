@@ -168,13 +168,16 @@ export async function library(
       return json(await recommendedCoursesForUser(user, count));
     }
     case "GET /courses": {
-      const page = z.coerce
-          .number()
-          .int()
-          .min(1)
-          .max(100000)
-          .parse(url.searchParams.get("page") ?? 1),
-        pageSize = limit(url);
+      const all = url.searchParams.get("all") === "1";
+      const page = all
+        ? 1
+        : z.coerce
+            .number()
+            .int()
+            .min(1)
+            .max(100000)
+            .parse(url.searchParams.get("page") ?? 1);
+      const pageSize = all ? 200 : limit(url);
       const items = await db.course.findMany({
         orderBy: [{ name: "asc" }, { id: "asc" }],
         take: pageSize,

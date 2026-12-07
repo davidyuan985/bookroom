@@ -22,6 +22,7 @@ import {
   type NotebookSource,
   type Progress,
   type Resource,
+  materialTypes,
   sizeText,
 } from "@/lib/models";
 import {
@@ -64,7 +65,7 @@ export function NotebookPage() {
   const initialCourseId = params.get("courseId") || "";
   const initialResourceId = params.get("resourceId") || "";
 
-  const coursesApi = useApi<{ items: Course[] }>("/courses?limit=100");
+  const coursesApi = useApi<{ items: Course[] }>("/courses?all=1");
   const aiStatus = useApi<{ configured: boolean; model: string }>("/ai/status");
   const aiQuota = useApi<{ used: number; limit: number; remaining: number }>(
     "/me/ai-quota",
@@ -87,6 +88,9 @@ export function NotebookPage() {
   const [pickerOpen, setPickerOpen] = useState(false);
   const [chatOpen, setChatOpen] = useState(false);
   const [sourceFilter, setSourceFilter] = useState("");
+  const [sourceTypeFilter, setSourceTypeFilter] = useState("ALL");
+  const [onlyTextReady, setOnlyTextReady] = useState(false);
+  const [sourcePageLimit, setSourcePageLimit] = useState(12);
   const [dockHidden, setDockHidden] = useState(false);
   const [inputFocused, setInputFocused] = useState(false);
 
@@ -286,6 +290,9 @@ export function NotebookPage() {
     setChatOpen(false);
     setDockHidden(false);
     setSourceFilter("");
+    setSourceTypeFilter("ALL");
+    setOnlyTextReady(false);
+    setSourcePageLimit(12);
     attemptRef.current = null;
   }
 
@@ -366,40 +373,47 @@ export function NotebookPage() {
     }
   }
 
-  const courseOptions = useMemo(() => {
-    const parents = courses.filter((c) => !c.parentId);
-    const ordered: { id: string; label: string; count: number }[] = [];
-    for (const p of parents) {
-      ordered.push({ id: p.id, label: p.name, count: p.resourceCount });
-      for (const ch of courses.filter((c) => c.parentId === p.id)) {
-        ordered.push({
-          id: ch.id,
-          label: `└ ${ch.name}`,
-          count: ch.resourceCount,
-        });
-      }
+  const categories = useMemo(
+    () => courses.filter((c) => !c.parentId),
+    [courses],
+  );
+  const activeCourseObj = useMemo(
+    () => courses.find((c) => c.id === courseId) ?? null,
+    [courses, courseId],
+  );
+  const activeCategoryId = activeCourseObj
+    ? activeCourseObj.parentId || activeCourseObj.id
+    : categories[0]?.id || "";
+  const subcoursesForCategory = useMemo(
+    () => courses.filter((c) => c.parentId === activeCategoryId),
+    [courses, activeCategoryId],
+  );
+
+  const availableMaterialTypes = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const s of usableSources) {
+      const mt = s.materialType || "OTHER";
+      counts.set(mt, (counts.get(mt) ?? 0) + 1);
     }
-    for (const orphan of courses.filter(
-      (c) => c.parentId && !parents.some((p) => p.id === c.parentId),
-    )) {
-      ordered.push({
-        id: orphan.id,
-        label: orphan.name,
-        count: orphan.resourceCount,
-      });
-    }
-    return ordered;
-  }, [courses]);
+    return Array.from(counts.entries());
+  }, [usableSources]);
 
   const filteredUsableSources = useMemo(() => {
     const q = sourceFilter.trim().toLowerCase();
-    if (!q) return usableSources;
-    return usableSources.filter(
-      (s) =>
-        s.title.toLowerCase().includes(q) ||
-        s.format.toLowerCase().includes(q),
-    );
-  }, [usableSources, sourceFilter]);
+    return usableSources.filter((s) => {
+      if (sourceTypeFilter !== "ALL" && (s.materialType || "OTHER") !== sourceTypeFilter)
+        return false;
+      if (onlyTextReady && !s.hasText) return false;
+      if (
+        q &&
+        !s.title.toLowerCase().includes(q) &&
+        !s.format.toLowerCase().includes(q)
+      )
+        return false;
+      return true;
+    });
+  }, [usableSources, sourceFilter, sourceTypeFilter, onlyTextReady]);
+  const pagedSources = filteredUsableSources.slice(0, sourcePageLimit);
 
   const selectedSources = useMemo(
     () =>
@@ -422,16 +436,38 @@ export function NotebookPage() {
         title="同科伴读 Notebook"
         description="上方阅读可在线预览的文档（已自动过滤 MP3 等非可视文件），底部悬浮框可随时向 DeepSeek 提问。"
         action={
-          <div className="notebook-course-picker">
-            <label htmlFor="notebook-course-select">当前科目：</label>
+          <div className="notebook-course-picker" style={{ flexWrap: "wrap", gap: 8 }}>
+            <label htmlFor="notebook-category-select">1. 大类：</label>
+            <select
+              id="notebook-category-select"
+              value={activeCategoryId}
+              onChange={(e) => {
+                const catId = e.target.value;
+                const subs = courses.filter((c) => c.parentId === catId);
+                const firstNonEmpty = subs.find((s) => s.resourceCount > 0) || subs[0];
+                handleCourseChange(firstNonEmpty?.id || catId);
+              }}
+            >
+              {categories.map((cat) => (
+                <option key={cat.id} value={cat.id}>
+                  {cat.name}
+                </option>
+              ))}
+            </select>
+            <label htmlFor="notebook-course-select">2. 科目：</label>
             <select
               id="notebook-course-select"
               value={courseId}
               onChange={(e) => handleCourseChange(e.target.value)}
             >
-              {courseOptions.map((c) => (
+              {activeCategoryId && (
+                <option value={activeCategoryId}>
+                  全部（{categories.find((c) => c.id === activeCategoryId)?.name || "大类"}）
+                </option>
+              )}
+              {subcoursesForCategory.map((c) => (
                 <option key={c.id} value={c.id}>
-                  {c.label}（{c.count} 份）
+                  {c.name}（{c.resourceCount} 份）
                 </option>
               ))}
             </select>
@@ -675,19 +711,86 @@ export function NotebookPage() {
               </div>
             </div>
 
+            {usableSources.length > 0 && (
+              <div
+                style={{
+                  display: "flex",
+                  flexWrap: "wrap",
+                  gap: 6,
+                  marginBottom: 8,
+                  alignItems: "center",
+                }}
+              >
+                <button
+                  type="button"
+                  className={
+                    sourceTypeFilter === "ALL"
+                      ? "button small"
+                      : "button secondary small"
+                  }
+                  onClick={() => {
+                    setSourceTypeFilter("ALL");
+                    setSourcePageLimit(12);
+                  }}
+                >
+                  全部 ({usableSources.length})
+                </button>
+                {availableMaterialTypes.map(([mt, cnt]) => (
+                  <button
+                    key={mt}
+                    type="button"
+                    className={
+                      sourceTypeFilter === mt
+                        ? "button small"
+                        : "button secondary small"
+                    }
+                    onClick={() => {
+                      setSourceTypeFilter(mt);
+                      setSourcePageLimit(12);
+                    }}
+                  >
+                    {materialTypes[mt] || mt} ({cnt})
+                  </button>
+                ))}
+                <label
+                  style={{
+                    marginLeft: "auto",
+                    fontSize: 12,
+                    display: "inline-flex",
+                    alignItems: "center",
+                    gap: 4,
+                    cursor: "pointer",
+                  }}
+                >
+                  <input
+                    type="checkbox"
+                    checked={onlyTextReady}
+                    onChange={(e) => {
+                      setOnlyTextReady(e.target.checked);
+                      setSourcePageLimit(12);
+                    }}
+                  />
+                  仅看可问答
+                </label>
+              </div>
+            )}
+
             {usableSources.length > 4 && (
               <input
                 type="search"
                 className="notebook-popover-search"
                 value={sourceFilter}
-                onChange={(e) => setSourceFilter(e.target.value)}
-                placeholder="按标题或格式筛选本科目资料…"
+                onChange={(e) => {
+                  setSourceFilter(e.target.value);
+                  setSourcePageLimit(12);
+                }}
+                placeholder="按标题或格式筛选当前分类资料…"
               />
             )}
 
             <ul className="notebook-popover-list">
-              {filteredUsableSources.length ? (
-                filteredUsableSources.map((s) => {
+              {pagedSources.length ? (
+                pagedSources.map((s) => {
                   const checked = selectedIds.includes(s.id);
                   const previewable = isPreviewable(s.format);
                   const viewing = previewable && activeResourceId === s.id;
@@ -740,6 +843,17 @@ export function NotebookPage() {
                   {usableSources.length
                     ? "没有匹配的资料。"
                     : "该科目暂无可用资料。"}
+                </li>
+              )}
+              {filteredUsableSources.length > pagedSources.length && (
+                <li style={{ padding: "8px 10px", textAlign: "center" }}>
+                  <button
+                    type="button"
+                    className="button secondary small"
+                    onClick={() => setSourcePageLimit((n) => n + 12)}
+                  >
+                    展开更多（还有 {filteredUsableSources.length - pagedSources.length} 份）
+                  </button>
                 </li>
               )}
             </ul>

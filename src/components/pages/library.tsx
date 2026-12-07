@@ -928,7 +928,7 @@ export function CoursesPage() {
       total: number;
       page: number;
       pageSize: number;
-    }>(`/courses?page=${page}&limit=50`),
+    }>(`/courses?all=1`),
     recommendedCourses = useApi<{
       major: string | null;
       college: string | null;

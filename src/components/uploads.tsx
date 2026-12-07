@@ -49,7 +49,7 @@ export function UploadPage() {
       page: number;
       pageSize: number;
     }>(`/uploads?page=${page}&limit=20`),
-    courses = useApi<{ items: Course[] }>("/courses?limit=50"),
+    courses = useApi<{ items: Course[] }>("/courses?all=1"),
     status = useApi<{
       configured: boolean;
       cloudProcessing: boolean;
@@ -584,7 +584,7 @@ function fields(r: Resource): DraftFields {
 }
 export function UploadDetail({ id }: { id: string }) {
   const draft = useApi<Resource>(`/uploads/${id}`),
-    courses = useApi<{ items: Course[] }>("/courses?limit=50"),
+    courses = useApi<{ items: Course[] }>("/courses?all=1"),
     ai = useApi<{
       configured: boolean;
       cloudProcessing: boolean;
