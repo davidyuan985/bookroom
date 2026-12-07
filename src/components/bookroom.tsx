@@ -446,7 +446,7 @@ export function Bookroom() {
                   </div>
                   <h3>校内课程资料沉淀库</h3>
                   <p className="muted">
-                    无广告、免限速、AI 伴读溯源。支持二级学科归档、Notebook 同科伴读、原文件直下与资料包一键打包。
+                    公益共享、免限速、AI 伴读溯源。支持二级学科归档、Notebook 同科伴读、原文件直下与资料包一键打包。
                   </p>
                   <div className="guide-popover-pills">
                     <span>二级科目归档</span>

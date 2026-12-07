@@ -5395,11 +5395,45 @@ html[data-theme="dark"] .my-uploads > a,
 html[data-theme="dark"] .recent-reading-card,
 html[data-theme="dark"] .notebook-preview-panel,
 html[data-theme="dark"] .notebook-chat-drawer,
-html[data-theme="dark"] .notebook-source-popover {
+html[data-theme="dark"] .notebook-source-popover,
+html[data-theme="dark"] .simple-list,
+html[data-theme="dark"] .resource-assistant {
   background: var(--paper);
   border-color: var(--line);
   color: var(--ink);
   box-shadow: 0 14px 38px rgba(0, 0, 0, 0.44);
+}
+html[data-theme="dark"] .info-note,
+html[data-theme="dark"] .secret-panel,
+html[data-theme="dark"] .code-panel,
+html[data-theme="dark"] .reader-pagination,
+html[data-theme="dark"] .assistant-source,
+html[data-theme="dark"] .assistant-followups > button {
+  background: var(--surface-2);
+  border-color: var(--line);
+  color: var(--ink);
+}
+html[data-theme="dark"] .assistant-followups > button:hover:not(:disabled) {
+  background: var(--surface-3);
+  border-color: var(--green);
+}
+html[data-theme="dark"] .assistant-not-configured {
+  background: rgba(180, 140, 60, 0.14);
+  border-color: rgba(180, 140, 60, 0.35);
+  color: var(--ink);
+}
+html[data-theme="dark"] .resolved {
+  background: #22341f;
+  color: #a8d49c;
+  border-color: #365032;
+}
+html[data-theme="dark"] .resource-card.selectable.selected {
+  background: #1f2b1e;
+  border-color: var(--green);
+}
+html[data-theme="dark"] .batch-checkbox {
+  background: var(--surface-2);
+  border-color: var(--line-strong);
 }
 html[data-theme="dark"] .notebook-dock-bar {
   background: rgba(21, 27, 23, 0.92);

@@ -229,7 +229,7 @@ export function GuidePage({
               <strong>在线阅读与满血模型额度说明</strong>
             </div>
             <p>
-              支持 <strong>PDF、EPUB、DOCX、TXT 与常见图片</strong> 在线阅读与进度同步；Notebook 伴读接入 <strong>DeepSeek V4.1f 1017 满血模型</strong>，由于满血模型 API 推理费用由个人承担且全站无广告免费开放，每位同学设置 <strong>每天全局 50 次</strong> 提问上限（零点重置），防止刷量并保障所有同学稳定可用。
+              支持 <strong>PDF、EPUB、DOCX、TXT 与常见图片</strong> 在线阅读与进度同步；Notebook 伴读接入 <strong>DeepSeek V4.1f 1017 满血模型</strong>，由于满血模型 API 推理费用由个人承担且全站公益免费开放，每位同学设置 <strong>每天全局 50 次</strong> 提问上限（零点重置），防止刷量并保障所有同学稳定可用。
             </p>
           </div>
           <div className="guide-tip-card">
