@@ -19,6 +19,7 @@ import { isImage, dayStart } from "./resource-fields";
 import { reserveUsage } from "./usage";
 import { resourceText, type TextChunk } from "./extraction";
 import { canAccessScopedItem } from "./visibility";
+import { textCacheVersion } from "../lib/prepared-text";
 export const aiLimits = {
   contextBytes: 8192,
   notebookContextBytes: 18432,
@@ -652,8 +653,9 @@ export async function notebookSources(req: Request, user: Member) {
     .map((r) => {
       let chunkCount = 0;
       for (const a of r.assets) {
-        const cache = a.textCache as { chunks?: unknown[] } | null;
-        if (Array.isArray(cache?.chunks)) chunkCount += cache.chunks.length;
+        const cache = a.textCache as { version?: number; chunks?: unknown[] } | null;
+        if (cache?.version === textCacheVersion && Array.isArray(cache.chunks))
+          chunkCount += cache.chunks.length;
       }
       const extractableOnFly =
         cloudExtractable && ["txt", "docx", "pptx", "epub"].includes(r.format);

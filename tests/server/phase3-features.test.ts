@@ -121,7 +121,7 @@ describe.skipIf(!run)(
               ...(withTextCache
                 ? {
                     textCache: {
-                      version: 1,
+                      version: 2,
                       source: "local",
                       sourceSha256: sha256,
                       truncated: false,
