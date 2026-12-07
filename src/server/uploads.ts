@@ -245,8 +245,8 @@ export async function uploads(req: Request, parts: string[], user: Member) {
             format: primary.format,
             uploadRequestId: data.uploadKey ?? randomUUID(),
             sourceTopicId: data.requestId,
-            visibility: data.visibility ?? "MEMBERS",
-            audienceIds: data.audienceIds ?? [],
+            visibility: "MEMBERS",
+            audienceIds: [],
             assets: {
               create: group.map((f, order) => ({
                 fileName: f.fileName,

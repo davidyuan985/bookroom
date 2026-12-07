@@ -18,7 +18,6 @@ import { api, mutate, refresh, useApi } from "@/lib/api";
 import {
   Course,
   Resource,
-  ScopedVisibility,
   courseIconOptions,
   materialTypes,
   answerLabels,
@@ -27,7 +26,6 @@ import {
 } from "@/lib/models";
 import { PageTitle, Field, ErrorBox, Loading, Empty } from "./ui";
 import { DOCXReader } from "./document-readers";
-import { VisibilityPicker } from "./visibility-picker";
 const imageExt = /\.(jpe?g|png|webp)$/i;
 const ignorePreviewProgress = () => {};
 const jobLabels: Record<string, string> = {
@@ -564,8 +562,6 @@ type DraftFields = {
   answerStatus: string;
   scope: string;
   usageAdvice: string;
-  visibility: ScopedVisibility;
-  audienceIds: string[];
 };
 function fields(r: Resource): DraftFields {
   return {
@@ -584,8 +580,6 @@ function fields(r: Resource): DraftFields {
     answerStatus: r.answerStatus || "UNKNOWN",
     scope: r.scope || "",
     usageAdvice: r.usageAdvice || "",
-    visibility: r.visibility ?? "MEMBERS",
-    audienceIds: r.audienceIds ?? [],
   };
 }
 export function UploadDetail({ id }: { id: string }) {
@@ -683,7 +677,6 @@ export function UploadDetail({ id }: { id: string }) {
     if (!s || !value) return;
     const next = { ...value };
     for (const key of Object.keys(next) as (keyof DraftFields)[]) {
-      if (key === "visibility" || key === "audienceIds") continue;
       const v = s[key];
       if (v !== undefined && v !== null)
         next[key] =
@@ -883,21 +876,6 @@ export function UploadDetail({ id }: { id: string }) {
                 maxLength={500}
               />
             </Field>
-            <VisibilityPicker
-              visibility={value.visibility}
-              audienceIds={value.audienceIds}
-              onChange={(next) =>
-                setValue((old) =>
-                  old
-                    ? {
-                        ...old,
-                        visibility: next.visibility,
-                        audienceIds: next.audienceIds,
-                      }
-                    : old,
-                )
-              }
-            />
             <div className="form-footer">
               <button className="button secondary" name="action" value="save">
                 保存草稿

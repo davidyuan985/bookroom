@@ -110,13 +110,7 @@ export function ResourcePage({ id, user }: { id: string; user: User }) {
   const router = useRouter();
   const resource = useApi<Resource>(`/resources/${id}`),
     [error, setError] = useState(""),
-    [scopeSaved, setScopeSaved] = useState(""),
-    [busy, setBusy] = useState(false),
-    [editScope, setEditScope] = useState(false),
-    [visState, setVisState] = useState<{
-      visibility: ScopedVisibility;
-      audienceIds: string[];
-    }>({ visibility: "MEMBERS", audienceIds: [] });
+    [busy, setBusy] = useState(false);
   if (resource.loading && !resource.data) return <Loading />;
   if (!resource.data)
     return <ErrorBox message={resource.error || "这份内容暂时无法访问"} />;
@@ -135,11 +129,6 @@ export function ResourcePage({ id, user }: { id: string; user: User }) {
         <div className="resource-detail-body">
           <div className="resource-detail-badges">
             <span className="badge">{r.course?.name || kinds[r.kind]}</span>
-            {r.visibility && r.visibility !== "MEMBERS" && (
-              <span className="badge">
-                <Lock size={12} /> {visibilityLabels[r.visibility]}
-              </span>
-            )}
           </div>
           <h1>{r.title}</h1>
           <p className="detail-author">{r.author || "作者未注明"}</p>
@@ -235,23 +224,6 @@ export function ResourcePage({ id, user }: { id: string; user: User }) {
                 <button
                   type="button"
                   disabled={busy}
-                  className="button secondary small"
-                  onClick={() => {
-                    if (!editScope) {
-                      setVisState({
-                        visibility: r.visibility ?? "MEMBERS",
-                        audienceIds: r.audienceIds ?? [],
-                      });
-                    }
-                    setEditScope(!editScope);
-                  }}
-                >
-                  <Lock size={14} />
-                  {editScope ? "收起权限设置" : "可见权限"}
-                </button>
-                <button
-                  type="button"
-                  disabled={busy}
                   className="button secondary small danger-button"
                   onClick={async () => {
                     if (!window.confirm("确定要删除这份已发布资料吗？删除后原文件也会从服务器清理，无法恢复。"))
@@ -275,35 +247,6 @@ export function ResourcePage({ id, user }: { id: string; user: User }) {
               </>
             )}
           </div>
-          {editScope && canManage && (
-            <div className="panel scope-editor">
-              <VisibilityPicker
-                visibility={visState.visibility}
-                audienceIds={visState.audienceIds}
-                onChange={setVisState}
-              />
-              <button
-                type="button"
-                className="button small"
-                disabled={busy}
-                onClick={async () => {
-                  setBusy(true);
-                  setError("");
-                  try {
-                    await mutate(`/resources/${id}`, visState, "PATCH");
-                    setEditScope(false);
-                    refresh();
-                  } catch (e) {
-                    setError((e as Error).message);
-                  } finally {
-                    setBusy(false);
-                  }
-                }}
-              >
-                保存可见范围
-              </button>
-            </div>
-          )}
           <ErrorBox message={error} />
           <ReportButton type="RESOURCE" id={id} />
         </div>
