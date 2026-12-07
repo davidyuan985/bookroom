@@ -237,43 +237,96 @@ export function buildNotebookContext(
   const requestedRange = parseRequestedPageRange(question);
   const wantsToc = /目录|章节|框架|大纲|全书|总结/.test(question);
 
-  const ranked = chunks
-    .map((c, index) => {
-      const lower = c.text.toLowerCase();
-      const termScore = terms.reduce(
-        (n, t) => n + (lower.includes(t) ? 1 : 0),
-        0,
-      );
-      const chunkPage = parsePageNumber(c.locator);
-      const rangeBoost =
-        requestedRange &&
-        chunkPage !== null &&
-        chunkPage >= requestedRange[0] &&
-        chunkPage <= requestedRange[1]
-          ? 150
-          : 0;
-      const resourceBoost =
-        activeResourceId && c.resourceId === activeResourceId ? 8 : 0;
-      let locatorBoost = 0;
-      if (activeResourceId && c.resourceId === activeResourceId) {
-        if (activeLocator && c.locator === activeLocator) {
-          locatorBoost = 120;
-        } else if (
-          preferNearbyPages &&
-          activePage !== null &&
-          chunkPage !== null
-        ) {
-          const dist = Math.abs(chunkPage - activePage);
-          if (dist <= 5) locatorBoost = 120 - dist * 15;
-        }
+  const nDocs = Math.max(1, chunks.length);
+  const avgDocLen =
+    chunks.reduce((sum, c) => sum + c.text.length, 0) / nDocs || 1;
+  const loweredTexts = chunks.map((c) => c.text.toLowerCase());
+  const termDf = new Map<string, number>();
+  for (const t of terms) {
+    let df = 0;
+    for (const lt of loweredTexts) {
+      if (lt.includes(t)) df++;
+    }
+    termDf.set(t, df);
+  }
+
+  const countOccurrences = (haystack: string, needle: string) => {
+    if (!needle) return 0;
+    let count = 0;
+    let pos = 0;
+    while (count < 8) {
+      const idx = haystack.indexOf(needle, pos);
+      if (idx === -1) break;
+      count++;
+      pos = idx + needle.length;
+    }
+    return count;
+  };
+
+  const k1 = 1.4;
+  const bParam = 0.6;
+
+  const baseScored = chunks.map((c, index) => {
+    const lower = loweredTexts[index];
+    const normLen = lower.length / avgDocLen;
+    let bm25 = 0;
+    for (const t of terms) {
+      const tf = countOccurrences(lower, t);
+      if (!tf) continue;
+      const df = termDf.get(t) ?? 0;
+      const idf = Math.log((nDocs - df + 0.5) / (df + 0.5) + 1);
+      bm25 +=
+        idf * ((tf * (k1 + 1)) / (tf + k1 * (1 - bParam + bParam * normLen)));
+    }
+    const chunkPage = parsePageNumber(c.locator);
+    const rangeBoost =
+      requestedRange &&
+      chunkPage !== null &&
+      chunkPage >= requestedRange[0] &&
+      chunkPage <= requestedRange[1]
+        ? 150
+        : 0;
+    const resourceBoost =
+      activeResourceId && c.resourceId === activeResourceId ? 8 : 0;
+    let locatorBoost = 0;
+    if (activeResourceId && c.resourceId === activeResourceId) {
+      if (activeLocator && c.locator === activeLocator) {
+        locatorBoost = 120;
+      } else if (
+        preferNearbyPages &&
+        activePage !== null &&
+        chunkPage !== null
+      ) {
+        const dist = Math.abs(chunkPage - activePage);
+        if (dist <= 5) locatorBoost = 120 - dist * 15;
       }
-      const tocBoost = wantsToc && c.locator === "全书目录" ? 40 : 0;
-      return {
-        c,
-        index,
-        score:
-          termScore + rangeBoost + resourceBoost + locatorBoost + tocBoost,
-      };
+    }
+    const tocBoost = wantsToc && c.locator === "全书目录" ? 40 : 0;
+    return {
+      c,
+      index,
+      chunkPage,
+      bm25,
+      score: bm25 + rangeBoost + resourceBoost + locatorBoost + tocBoost,
+    };
+  });
+
+  // Continuity boost: if a non-adjacent page scored highest by BM25, pull its +-1 page neighbors to avoid cutting proofs in half.
+  const topHit = [...baseScored].sort(
+    (a, b) => b.bm25 - a.bm25 || a.index - b.index,
+  )[0];
+  const ranked = baseScored
+    .map((item) => {
+      const continuity =
+        topHit &&
+        topHit.bm25 > 0 &&
+        topHit.chunkPage !== null &&
+        item.chunkPage !== null &&
+        item.c.resourceId === topHit.c.resourceId &&
+        Math.abs(item.chunkPage - topHit.chunkPage) === 1
+          ? 6
+          : 0;
+      return { ...item, score: item.score + continuity };
     })
     .sort((a, b) => b.score - a.score || a.index - b.index);
 

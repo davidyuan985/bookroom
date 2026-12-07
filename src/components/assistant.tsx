@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import katex from "katex";
 import {
   MessageCircle,
   Send,
@@ -51,6 +52,19 @@ export function splitFollowups(markdown: string): {
   return { body: body || markdown, followups };
 }
 
+function renderMathHtml(tex: string, displayMode: boolean): string {
+  try {
+    return katex.renderToString(tex.trim(), {
+      displayMode,
+      throwOnError: false,
+      strict: false,
+      trust: false,
+    });
+  } catch {
+    return tex;
+  }
+}
+
 export function renderInline(
   text: string,
   sourceMap: Map<string, { index: number; source: Source }>,
@@ -58,7 +72,8 @@ export function renderInline(
   keyPrefix: string,
 ): ReactNode[] {
   const nodes: ReactNode[] = [];
-  const pattern = /(`[^`\n]+`|\*\*[^*\n]+\*\*|\*[^*\n]+\*|\[[^\]\n]{1,120}\])/g;
+  const pattern =
+    /(`[^`\n]+`|\\\([^\n]+?\\\)|\$[^$\n]+?\$|\*\*[^*\n]+\*\*|\*[^*\n]+\*|\[[^\]\n]{1,120}\])/g;
   let last = 0;
   let k = 0;
   for (const m of text.matchAll(pattern)) {
@@ -67,6 +82,20 @@ export function renderInline(
     const token = m[0];
     if (token.startsWith("`") && token.endsWith("`")) {
       nodes.push(<code key={`${keyPrefix}-${k++}`}>{token.slice(1, -1)}</code>);
+    } else if (
+      (token.startsWith("$") && token.endsWith("$") && token.length > 2) ||
+      (token.startsWith("\\(") && token.endsWith("\\)") && token.length > 4)
+    ) {
+      const expr = token.startsWith("$")
+        ? token.slice(1, -1)
+        : token.slice(2, -2);
+      nodes.push(
+        <span
+          key={`${keyPrefix}-${k++}`}
+          className="math-inline"
+          dangerouslySetInnerHTML={{ __html: renderMathHtml(expr, false) }}
+        />,
+      );
     } else if (token.startsWith("**") && token.endsWith("**")) {
       nodes.push(
         <strong key={`${keyPrefix}-${k++}`}>
@@ -115,11 +144,43 @@ export function AssistantMarkdown({
   content,
   sources,
   onLocate,
+  disableCollapse = false,
 }: {
   content: string;
   sources?: Source[];
   onLocate: (locator: string, resourceId?: string) => void;
+  disableCollapse?: boolean;
 }) {
+  if (!disableCollapse) {
+    const ansMatch = /(?:^|\n)(#{1,6}\s*参考答案[^\n]*)\n([\s\S]+)$/.exec(
+      content,
+    );
+    if (ansMatch && ansMatch.index > 0) {
+      const mainPart = content.slice(0, ansMatch.index).trimEnd();
+      const ansPart = ansMatch[2].trim();
+      return (
+        <>
+          <AssistantMarkdown
+            content={mainPart}
+            sources={sources}
+            onLocate={onLocate}
+            disableCollapse
+          />
+          <details className="quiz-answer-details">
+            <summary>点击展开参考答案与解析</summary>
+            <div className="quiz-answer-body">
+              <AssistantMarkdown
+                content={ansPart}
+                sources={sources}
+                onLocate={onLocate}
+                disableCollapse
+              />
+            </div>
+          </details>
+        </>
+      );
+    }
+  }
   const sourceMap = new Map(
     (sources ?? []).map((source, index) => [source.id, { index, source }]),
   );
@@ -133,6 +194,42 @@ export function AssistantMarkdown({
     const trimmed = line.trim();
     if (!trimmed) {
       i++;
+      continue;
+    }
+    if (trimmed.startsWith("$$") || trimmed.startsWith("\\[")) {
+      const endDelim = trimmed.startsWith("$$") ? "$$" : "\\]";
+      const startDelimLen = 2;
+      if (trimmed.length > 4 && trimmed.endsWith(endDelim)) {
+        const expr = trimmed.slice(startDelimLen, -2);
+        blocks.push(
+          <div
+            key={bKey++}
+            className="math-block"
+            dangerouslySetInnerHTML={{ __html: renderMathHtml(expr, true) }}
+          />,
+        );
+        i++;
+        continue;
+      }
+      const mathLines: string[] = [trimmed.slice(startDelimLen)];
+      i++;
+      while (i < lines.length && !lines[i].trim().endsWith(endDelim)) {
+        mathLines.push(lines[i]);
+        i++;
+      }
+      if (i < lines.length) {
+        mathLines.push(lines[i].trim().slice(0, -2));
+        i++;
+      }
+      blocks.push(
+        <div
+          key={bKey++}
+          className="math-block"
+          dangerouslySetInnerHTML={{
+            __html: renderMathHtml(mathLines.join("\n"), true),
+          }}
+        />,
+      );
       continue;
     }
     if (trimmed.startsWith("```")) {
@@ -227,6 +324,8 @@ export function AssistantMarkdown({
       i < lines.length &&
       lines[i].trim() &&
       !lines[i].trim().startsWith("```") &&
+      !lines[i].trim().startsWith("$$") &&
+      !lines[i].trim().startsWith("\\[") &&
       !/^#{1,6}\s+/.test(lines[i].trim()) &&
       !lines[i].trim().startsWith(">") &&
       !/^(?:[-*•])\s+/.test(lines[i].trim()) &&

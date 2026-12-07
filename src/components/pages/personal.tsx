@@ -303,6 +303,17 @@ export function ProfilePage({ user }: { user: User }) {
     ),
     avatarInputRef = useRef<HTMLInputElement>(null);
   const topics = useApi<{ items: Topic[] }>("/topics");
+  const notesApi = useApi<{
+    items: {
+      id: string;
+      courseId: string;
+      courseName: string;
+      title: string;
+      kind: string;
+      content: string;
+      createdAt: string;
+    }[];
+  }>("/notebook/notes");
   const aiQuota = useApi<{ used: number; limit: number; remaining: number }>(
     "/me/ai-quota",
   );
@@ -626,6 +637,51 @@ export function ProfilePage({ user }: { user: User }) {
           </Link>
         )}
       </div>
+      <section>
+        <SectionTitle
+          title="我的 Notebook 课程笔记"
+          href="/notebook"
+          link="前往伴读"
+        />
+        {notesApi.data?.items.length ? (
+          <div className="notebook-notes-list">
+            {notesApi.data.items.slice(0, 10).map((n) => (
+              <article key={n.id} className="notebook-saved-note panel">
+                <div className="notebook-saved-note-head">
+                  <div>
+                    <span className="badge">{n.courseName}</span>
+                    <strong>{n.title}</strong>
+                  </div>
+                  <div className="row-actions" style={{ gap: 8 }}>
+                    <Link
+                      href={`/notebook?courseId=${n.courseId}`}
+                      className="text-button"
+                    >
+                      去伴读
+                    </Link>
+                    <button
+                      type="button"
+                      className="text-button danger-text"
+                      onClick={async () => {
+                        await mutate(`/notebook/notes/${n.id}`, undefined, "DELETE");
+                        refresh();
+                      }}
+                    >
+                      删除
+                    </button>
+                  </div>
+                </div>
+                <p className="muted" style={{ marginTop: 6, fontSize: 13 }}>
+                  {n.content.slice(0, 140)}
+                  {n.content.length > 140 ? "…" : ""}
+                </p>
+              </article>
+            ))}
+          </div>
+        ) : (
+          <Empty title="在 Notebook 伴读中保存的框架、小测与错题会显示在这里" />
+        )}
+      </section>
       <section>
         <SectionTitle title="我发起的交流" href="/publish" link="新话题" />
         <ErrorBox message={topics.error} />

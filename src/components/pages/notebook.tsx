@@ -4,6 +4,8 @@ import { useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertTriangle,
+  BookmarkCheck,
+  BookmarkPlus,
   BookOpen,
   ChevronDown,
   ChevronUp,
@@ -18,9 +20,10 @@ import {
   Send,
   Sigma,
   Sparkles,
+  Trash2,
   X,
 } from "lucide-react";
-import { mutate, useApi } from "@/lib/api";
+import { mutate, refresh, useApi } from "@/lib/api";
 import {
   type Course,
   type NotebookSource,
@@ -80,6 +83,25 @@ const NOTEBOOK_PRESET_BUTTONS = [
 
 type NotebookPresetKey = (typeof NOTEBOOK_PRESET_BUTTONS)[number]["id"];
 
+type NotebookNoteItem = {
+  id: string;
+  courseId: string;
+  courseName: string;
+  title: string;
+  kind: string;
+  content: string;
+  sourceIds: string[];
+  createdAt: string;
+};
+
+const NOTE_KIND_LABELS: Record<string, string> = {
+  QUIZ: "随堂小测",
+  OUTLINE: "知识框架",
+  MISTAKES: "重难点",
+  FORMULAS: "公式精讲",
+  NOTE: "课程笔记",
+};
+
 function isPreviewable(format: string) {
   return PREVIEWABLE_FORMATS.has(format.toLowerCase());
 }
@@ -112,6 +134,10 @@ export function NotebookPage() {
   const [remaining, setRemaining] = useState<number | null>(null);
   const [pickerOpen, setPickerOpen] = useState(false);
   const [chatOpen, setChatOpen] = useState(false);
+  const [drawerTab, setDrawerTab] = useState<"chat" | "notes">("chat");
+  const [savingTurnIdx, setSavingTurnIdx] = useState<number | null>(null);
+  const [savedTurnIdxs, setSavedTurnIdxs] = useState<number[]>([]);
+  const [deletingNoteId, setDeletingNoteId] = useState<string | null>(null);
   const [sourceFilter, setSourceFilter] = useState("");
   const [sourceTypeFilter, setSourceTypeFilter] = useState("ALL");
   const [onlyTextReady, setOnlyTextReady] = useState(false);
@@ -137,6 +163,9 @@ export function NotebookPage() {
 
   const sourcesApi = useApi<{ course?: { id: string }; items: NotebookSource[] }>(
     courseId ? `/notebook/sources?courseId=${courseId}` : null,
+  );
+  const notesApi = useApi<{ items: NotebookNoteItem[] }>(
+    courseId ? `/notebook/notes?courseId=${courseId}` : null,
   );
   const sources = useMemo(
     () =>
@@ -314,6 +343,8 @@ export function NotebookPage() {
     setError("");
     setPickerOpen(false);
     setChatOpen(false);
+    setDrawerTab("chat");
+    setSavedTurnIdxs([]);
     setDockHidden(false);
     setSourceFilter("");
     setSourceTypeFilter("ALL");
@@ -359,6 +390,56 @@ export function NotebookPage() {
       new CustomEvent("bookroom:locate", { detail: { locator } }),
     );
     window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+
+  async function saveTurnAsNote(turnIdx: number, content: string) {
+    if (!courseId || savingTurnIdx !== null) return;
+    const prevUser = [...turns.slice(0, turnIdx)]
+      .reverse()
+      .find((t) => t.role === "user");
+    const rawTitle = (prevUser?.content || "课程伴读笔记").trim();
+    const title = rawTitle.slice(0, 60);
+    const kind = rawTitle.includes("小检测")
+      ? "QUIZ"
+      : rawTitle.includes("框架")
+        ? "OUTLINE"
+        : rawTitle.includes("易错") || rawTitle.includes("重难点")
+          ? "MISTAKES"
+          : rawTitle.includes("公式")
+            ? "FORMULAS"
+            : "NOTE";
+    setSavingTurnIdx(turnIdx);
+    setError("");
+    try {
+      await mutate("/notebook/notes", {
+        courseId,
+        title,
+        kind,
+        content: splitFollowups(content).body,
+        sourceIds: selectedIds,
+      });
+      setSavedTurnIdxs((prev) =>
+        prev.includes(turnIdx) ? prev : [...prev, turnIdx],
+      );
+      refresh();
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setSavingTurnIdx(null);
+    }
+  }
+
+  async function removeSavedNote(noteId: string) {
+    setDeletingNoteId(noteId);
+    setError("");
+    try {
+      await mutate(`/notebook/notes/${noteId}`, undefined, "DELETE");
+      refresh();
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setDeletingNoteId(null);
+    }
   }
 
   function selectPreset(pid: NotebookPresetKey) {
@@ -630,12 +711,35 @@ export function NotebookPage() {
                 </small>
               </div>
               <div className="notebook-popover-actions">
-                {turns.length > 0 && (
+                <button
+                  type="button"
+                  className={
+                    drawerTab === "chat"
+                      ? "button small"
+                      : "button secondary small"
+                  }
+                  onClick={() => setDrawerTab("chat")}
+                >
+                  对话
+                </button>
+                <button
+                  type="button"
+                  className={
+                    drawerTab === "notes"
+                      ? "button small"
+                      : "button secondary small"
+                  }
+                  onClick={() => setDrawerTab("notes")}
+                >
+                  已存笔记 ({notesApi.data?.items.length ?? 0})
+                </button>
+                {drawerTab === "chat" && turns.length > 0 && (
                   <button
                     type="button"
                     className="text-button"
                     onClick={() => {
                       setTurns([]);
+                      setSavedTurnIdxs([]);
                       setError("");
                       if (courseId) {
                         try {
@@ -657,86 +761,152 @@ export function NotebookPage() {
                   className="button secondary small"
                   onClick={() => setChatOpen(false)}
                 >
-                  收起对话
+                  收起
                 </button>
               </div>
             </div>
 
             <div className="notebook-chat-log" ref={scrollRef}>
-              {!turns.length && (
-                <div className="notebook-chat-intro">
-                  <p>
-                    当前已挂载 <strong>{selectedIds.length}</strong>{" "}
-                    份本科目资料，点击下方功能先装入输入框补充要求，或直接提问：
-                  </p>
-                  <div className="notebook-preset-grid">
-                    {NOTEBOOK_PRESET_BUTTONS.map(({ id: pid, label, desc, Icon }) => (
-                      <button
-                        key={pid}
-                        type="button"
-                        className={`notebook-preset-card ${activePreset === pid ? "selected" : ""}`}
-                        disabled={busy || !selectedIds.length}
-                        onClick={() => selectPreset(pid)}
-                      >
-                        <span className="notebook-preset-icon">
-                          <Icon size={16} strokeWidth={1.8} />
-                        </span>
-                        <span className="notebook-preset-text">
-                          <strong>{label}</strong>
-                          <small>{desc}</small>
-                        </span>
-                      </button>
+              {drawerTab === "notes" ? (
+                notesApi.data?.items.length ? (
+                  <div className="notebook-notes-list">
+                    {notesApi.data.items.map((n) => (
+                      <article key={n.id} className="notebook-saved-note">
+                        <div className="notebook-saved-note-head">
+                          <div>
+                            <span className="badge">
+                              {NOTE_KIND_LABELS[n.kind] || "课程笔记"}
+                            </span>
+                            <strong>{n.title}</strong>
+                          </div>
+                          <button
+                            type="button"
+                            className="text-button danger-text"
+                            disabled={deletingNoteId === n.id}
+                            onClick={() => void removeSavedNote(n.id)}
+                          >
+                            <Trash2 size={13} />
+                            删除
+                          </button>
+                        </div>
+                        <details className="notebook-saved-note-body">
+                          <summary>展开查看完整笔记</summary>
+                          <div className="assistant-text" style={{ marginTop: 8 }}>
+                            <AssistantMarkdown
+                              content={n.content}
+                              sources={[]}
+                              onLocate={handleLocateCitation}
+                            />
+                          </div>
+                        </details>
+                      </article>
                     ))}
                   </div>
-                </div>
-              )}
-
-              {turns.map((turn, idx) => {
-                if (turn.role === "user") {
-                  return (
-                    <div key={idx} className="assistant-turn user">
-                      <span className="assistant-role">我的提问</span>
-                      <div className="assistant-text">{turn.content}</div>
-                    </div>
-                  );
-                }
-                const parsed = splitFollowups(turn.content);
-                return (
-                  <div key={idx} className="assistant-turn assistant">
-                    <span className="assistant-role">Notebook 解答</span>
-                    <div className="assistant-text">
-                      <AssistantMarkdown
-                        content={parsed.body}
-                        sources={turn.sources}
-                        onLocate={handleLocateCitation}
-                      />
-                    </div>
-                    {parsed.followups.length > 0 && (
-                      <div className="assistant-followups">
-                        {parsed.followups.map((item) => (
+                ) : (
+                  <div className="notebook-chat-intro">
+                    <p className="muted">
+                      该科目还没有保存任何云端笔记。在对话回答下方点击「保存到课程笔记」即可长期沉淀，换设备也能查看。
+                    </p>
+                  </div>
+                )
+              ) : (
+                <>
+                  {!turns.length && (
+                    <div className="notebook-chat-intro">
+                      <p>
+                        当前已挂载 <strong>{selectedIds.length}</strong>{" "}
+                        份本科目资料，点击下方功能先装入输入框补充要求，或直接提问：
+                      </p>
+                      <div className="notebook-preset-grid">
+                        {NOTEBOOK_PRESET_BUTTONS.map(({ id: pid, label, desc, Icon }) => (
                           <button
-                            key={item}
+                            key={pid}
                             type="button"
-                            className="assistant-followup-btn"
-                            disabled={busy}
-                            onClick={() => void askQuestion(item)}
+                            className={`notebook-preset-card ${activePreset === pid ? "selected" : ""}`}
+                            disabled={busy || !selectedIds.length}
+                            onClick={() => selectPreset(pid)}
                           >
-                            {item}
+                            <span className="notebook-preset-icon">
+                              <Icon size={16} strokeWidth={1.8} />
+                            </span>
+                            <span className="notebook-preset-text">
+                              <strong>{label}</strong>
+                              <small>{desc}</small>
+                            </span>
                           </button>
                         ))}
                       </div>
-                    )}
-                  </div>
-                );
-              })}
+                    </div>
+                  )}
 
-              {busy && (
-                <div className="assistant-turn assistant pending">
-                  <span className="assistant-role">
-                    <LoaderCircle size={14} className="spin" /> 正在综合检索并整理回答…
-                    {elapsedSec > 0 ? `（${elapsedSec}s）` : ""}
-                  </span>
-                </div>
+                  {turns.map((turn, idx) => {
+                    if (turn.role === "user") {
+                      return (
+                        <div key={idx} className="assistant-turn user">
+                          <span className="assistant-role">我的提问</span>
+                          <div className="assistant-text">{turn.content}</div>
+                        </div>
+                      );
+                    }
+                    const parsed = splitFollowups(turn.content);
+                    const isSaved = savedTurnIdxs.includes(idx);
+                    return (
+                      <div key={idx} className="assistant-turn assistant">
+                        <div className="assistant-turn-head">
+                          <span className="assistant-role">Notebook 解答</span>
+                          <button
+                            type="button"
+                            className="text-button"
+                            disabled={savingTurnIdx === idx || isSaved}
+                            onClick={() => void saveTurnAsNote(idx, turn.content)}
+                          >
+                            {isSaved ? (
+                              <>
+                                <BookmarkCheck size={13} /> 已存笔记
+                              </>
+                            ) : (
+                              <>
+                                <BookmarkPlus size={13} />{" "}
+                                {savingTurnIdx === idx ? "保存中…" : "保存到课程笔记"}
+                              </>
+                            )}
+                          </button>
+                        </div>
+                        <div className="assistant-text">
+                          <AssistantMarkdown
+                            content={parsed.body}
+                            sources={turn.sources}
+                            onLocate={handleLocateCitation}
+                          />
+                        </div>
+                        {parsed.followups.length > 0 && (
+                          <div className="assistant-followups">
+                            {parsed.followups.map((item) => (
+                              <button
+                                key={item}
+                                type="button"
+                                className="assistant-followup-btn"
+                                disabled={busy}
+                                onClick={() => void askQuestion(item)}
+                              >
+                                {item}
+                              </button>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+
+                  {busy && (
+                    <div className="assistant-turn assistant pending">
+                      <span className="assistant-role">
+                        <LoaderCircle size={14} className="spin" /> 正在综合检索并整理回答…
+                        {elapsedSec > 0 ? `（${elapsedSec}s）` : ""}
+                      </span>
+                    </div>
+                  )}
+                </>
               )}
             </div>
           </div>

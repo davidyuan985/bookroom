@@ -13,6 +13,11 @@ import { serveAvatar } from "./avatar";
 import { serveFile } from "./storage";
 import { uploads, serveAsset, assertResourceAccess } from "./uploads";
 import { aiConfig, ask, askNotebook, notebookSources } from "./ai";
+import {
+  createNotebookNote,
+  deleteNotebookNote,
+  listNotebookNotes,
+} from "./notebook-notes";
 import { resourceText } from "./extraction";
 import { downloadPack, packs } from "./packs";
 import { batchDownloadResources, downloadResource } from "./downloads";
@@ -69,6 +74,12 @@ export async function dispatch(
       return await notebookSources(req, user);
     if (route === "POST /notebook/ask")
       return await askNotebook(req, user);
+    if (route === "GET /notebook/notes")
+      return await listNotebookNotes(req, user);
+    if (route === "POST /notebook/notes")
+      return await createNotebookNote(req, user);
+    if (route === "DELETE /notebook/notes/:id")
+      return await deleteNotebookNote(parts[2], user);
     if (group === "courses" && parts.length === 3 && parts[2] === "packs")
       return await packs(req, action, undefined, user);
     if (group === "packs" && parts.length === 2)

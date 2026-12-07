@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import "katex/dist/katex.min.css";
 import "./globals.css";
 export const metadata: Metadata = {
   title: process.env.NEXT_PUBLIC_APP_NAME || "书房 · 同学之间",

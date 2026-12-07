@@ -96,6 +96,7 @@ model User {
   checkins      CheckIn[]
   imports       ImportRecord[]
   packs         Pack[]
+  notebookNotes NotebookNote[]
 }
 
 model Session {
@@ -141,6 +142,7 @@ model Course {
   parent      Course?    @relation("CourseTree", fields: [parentId], references: [id], onDelete: SetNull)
   children    Course[]   @relation("CourseTree")
   packs       Pack[]
+  notebookNotes NotebookNote[]
   follows     Follow[]
   resources   Resource[]
   topics      Topic[]
@@ -429,4 +431,20 @@ model UsageEvent {
   createdAt DateTime @default(now())
   @@index([userId, purpose, createdAt])
   @@index([purpose, createdAt])
+}
+
+model NotebookNote {
+  id        String   @id @default(uuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  courseId  String
+  course    Course   @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  title     String
+  kind      String   @default("NOTE")
+  content   String
+  sourceIds Json     @default("[]")
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([userId, courseId, createdAt])
 }
