@@ -383,6 +383,33 @@ export async function admin(
       await db.report.update({ where: { id: key }, data });
       return json({ ok: true });
     }
+    case "GET /admin/assets/missing-text": {
+      const assets = await db.asset.findMany({
+        where: {
+          complete: true,
+          format: { in: ["pdf", "ppt", "pptx", "docx", "txt", "epub", "xlsx"] },
+          resource: { status: "PUBLISHED" },
+        },
+        orderBy: { createdAt: "desc" },
+        take: limit(new URL(req.url)),
+        select: {
+          id: true,
+          resourceId: true,
+          format: true,
+          fileSize: true,
+          sha256: true,
+          textCache: true,
+          resource: { select: { title: true, courseId: true } },
+        },
+      });
+      const items = assets
+        .filter((a) => {
+          const tc = a.textCache as { chunks?: unknown[] } | null;
+          return !tc || !Array.isArray(tc.chunks) || tc.chunks.length === 0;
+        })
+        .map(({ textCache: _tc, ...rest }) => rest);
+      return json({ items });
+    }
     case "POST /admin/announcements": {
       const data = await body(
         req,

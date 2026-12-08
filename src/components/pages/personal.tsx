@@ -12,6 +12,8 @@ import {
   Leaf,
   Users,
   HeartHandshake,
+  ImagePlus,
+  X,
 } from "lucide-react";
 import { clearApiCache, useApi, mutate, refresh } from "@/lib/api";
 import { CAU_MAJORS } from "@/lib/cau-catalog";
@@ -41,6 +43,8 @@ export function CheckinsPage({ user }: { user: User }) {
     [type, setType] = useState("READING"),
     [visibility, setVisibility] = useState("MEMBERS"),
     [minutes, setMinutes] = useState(""),
+    [images, setImages] = useState<{ key: string; url: string }[]>([]),
+    [uploadingImg, setUploadingImg] = useState(false),
     [error, setError] = useState(""),
     [success, setSuccess] = useState(""),
     [busy, setBusy] = useState(false);
@@ -52,6 +56,12 @@ export function CheckinsPage({ user }: { user: User }) {
       setType(existing.type);
       setVisibility(existing.visibility);
       setMinutes(existing.minutes?.toString() || "");
+      setImages(
+        (existing.imageKeys ?? []).map((key, idx) => ({
+          key,
+          url: `/api/checkins/${existing.id}/image/${idx}`,
+        })),
+      );
     }
   }, [existing?.id]); // Initialize only when today's record arrives.
   const days = new Date(
@@ -64,6 +74,40 @@ export function CheckinsPage({ user }: { user: User }) {
     monthCount = [...dates].filter((d) =>
       d.startsWith(date.slice(0, 7)),
     ).length;
+  async function handlePickImages(e: ChangeEvent<HTMLInputElement>) {
+    const files = Array.from(e.target.files || []);
+    e.target.value = "";
+    if (!files.length) return;
+    const slots = Math.max(0, 3 - images.length);
+    if (!slots) {
+      setError("最多可附带 3 张图片");
+      return;
+    }
+    setUploadingImg(true);
+    setError("");
+    try {
+      const uploaded: { key: string; url: string }[] = [];
+      for (const file of files.slice(0, slots)) {
+        const fd = new FormData();
+        fd.append("file", file);
+        const res = await fetch("/api/checkins/image", {
+          method: "POST",
+          body: fd,
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(data.error || "图片上传失败");
+        uploaded.push({
+          key: data.key,
+          url: URL.createObjectURL(file),
+        });
+      }
+      setImages((prev) => [...prev, ...uploaded].slice(0, 3));
+    } catch (err) {
+      setError((err as Error).message);
+    } finally {
+      setUploadingImg(false);
+    }
+  }
   async function submit(e: FormEvent) {
     e.preventDefault();
     setBusy(true);
@@ -75,6 +119,7 @@ export function CheckinsPage({ user }: { user: User }) {
         type,
         visibility,
         ...(minutes ? { minutes: Number(minutes) } : {}),
+        imageKeys: images.map((img) => img.key),
       });
       setSuccess("今日记录已保存");
       refresh();
@@ -128,6 +173,38 @@ export function CheckinsPage({ user }: { user: User }) {
                 onChange={(e) => setContent(e.target.value)}
                 placeholder="读了哪一章？解决了什么问题？有什么想留给明天的自己？"
               />
+            </Field>
+            <Field label={`附图分享（可选，最多 3 张，当前 ${images.length}/3）`}>
+              <div className="checkin-images-picker">
+                {images.map((img, idx) => (
+                  <div key={img.key} className="checkin-image-thumb">
+                    <img src={img.url} alt={`打卡附图 ${idx + 1}`} />
+                    <button
+                      type="button"
+                      className="checkin-image-remove"
+                      aria-label="移除图片"
+                      onClick={() =>
+                        setImages((prev) => prev.filter((_, i) => i !== idx))
+                      }
+                    >
+                      <X size={12} />
+                    </button>
+                  </div>
+                ))}
+                {images.length < 3 && (
+                  <label className="checkin-image-add">
+                    <input
+                      type="file"
+                      accept="image/jpeg,image/png,image/webp"
+                      multiple
+                      disabled={uploadingImg || busy}
+                      onChange={handlePickImages}
+                    />
+                    <ImagePlus size={18} />
+                    <span>{uploadingImg ? "上传中…" : "添加图片"}</span>
+                  </label>
+                )}
+              </div>
             </Field>
             <div className="form-columns">
               <Field label="可见范围">
@@ -230,6 +307,7 @@ function CheckinRow({
   canCheer?: boolean;
 }) {
   const [cheered, setCheered] = useState("");
+  const [lightboxUrl, setLightboxUrl] = useState("");
   return (
     <article className={`checkin-row ${compact ? "compact" : ""}`}>
       <div className="inline-meta">
@@ -275,6 +353,33 @@ function CheckinRow({
         )}
       </div>
       <p>{c.content}</p>
+      {Boolean(c.imageKeys?.length) && (
+        <div className={`checkin-images-grid ${compact ? "compact" : ""}`}>
+          {c.imageKeys!.map((k, idx) => {
+            const url = `/api/checkins/${c.id}/image/${idx}`;
+            return (
+              <button
+                key={k}
+                type="button"
+                className="checkin-image-item"
+                onClick={() => setLightboxUrl(url)}
+              >
+                <img src={url} alt={`打卡附图 ${idx + 1}`} loading="lazy" />
+              </button>
+            );
+          })}
+        </div>
+      )}
+      {lightboxUrl && (
+        <div
+          className="checkin-lightbox"
+          role="dialog"
+          aria-modal="true"
+          onClick={() => setLightboxUrl("")}
+        >
+          <img src={lightboxUrl} alt="打卡附图大图预览" />
+        </div>
+      )}
     </article>
   );
 }

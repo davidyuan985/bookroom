@@ -40,7 +40,7 @@ describe("notebook BM25, page-range and continuity retrieval", () => {
     },
   ];
 
-  it("prioritizes BM25 keyword match and pulls adjacent proof page (+-1)", () => {
+  it("prioritizes BM25 keyword match, pulls adjacent proof page (+-1), and keeps TOC", () => {
     const ctx = buildNotebookContext(
       "请解释泰勒公式 Peano 余项的证明",
       [],
@@ -48,18 +48,24 @@ describe("notebook BM25, page-range and continuity retrieval", () => {
       "book-1",
     );
     const ids = ctx.sources.map((s) => s.id);
-    expect(ids.slice(0, 2)).toContain("p124");
-    expect(ids.slice(0, 2)).toContain("p125");
+    expect(ids[0]).toBe("toc");
+    const contentIds = ids.filter((id) => id !== "toc");
+    expect(contentIds.slice(0, 2)).toContain("p124");
+    expect(contentIds.slice(0, 2)).toContain("p125");
   });
 
-  it("prioritizes explicit requested page range and TOC when asked", () => {
+  it("prioritizes explicit requested page range and always injects TOC", () => {
     const rangeCtx = buildNotebookContext(
       "总结第 205-215 页的主要内容",
       [],
       chunks,
       "book-1",
     );
-    expect(rangeCtx.sources[0].id).toBe("p210");
+    expect(rangeCtx.sources[0].id).toBe("toc");
+    const rangeContentIds = rangeCtx.sources
+      .map((s) => s.id)
+      .filter((id) => id !== "toc");
+    expect(rangeContentIds[0]).toBe("p210");
 
     const tocCtx = buildNotebookContext(
       "梳理全书目录框架",

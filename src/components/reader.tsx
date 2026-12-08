@@ -251,11 +251,51 @@ function PDFReader({
 }: ReaderProps) {
   const [doc, setDoc] = useState<PDFDocumentProxy | null>(null),
     [page, setPage] = useState(Number(initial?.position) || 1),
+    [pageDraft, setPageDraft] = useState(String(Number(initial?.position) || 1)),
     [error, setError] = useState(""),
     [width, setWidth] = useState(760),
     [rendering, setRendering] = useState(false);
   const canvas = useRef<HTMLCanvasElement>(null),
     container = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    setPageDraft(String(page));
+  }, [page]);
+  function commitPageDraft(raw = pageDraft) {
+    if (!doc) {
+      setPageDraft(String(page));
+      return;
+    }
+    const parsed = Number.parseInt(raw.trim(), 10);
+    if (!Number.isFinite(parsed)) {
+      setPageDraft(String(page));
+      return;
+    }
+    const clamped = Math.min(Math.max(parsed, 1), doc.numPages);
+    setPage(clamped);
+    setPageDraft(String(clamped));
+  }
+  useEffect(() => {
+    if (!doc) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === "INPUT" ||
+          target.tagName === "TEXTAREA" ||
+          target.tagName === "SELECT" ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
+      if (e.key === "ArrowLeft") {
+        setPage((p) => Math.max(1, p - 1));
+      } else if (e.key === "ArrowRight") {
+        setPage((p) => Math.min(doc.numPages, p + 1));
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [doc]);
   useEffect(() => {
     if (
       doc &&
@@ -377,6 +417,55 @@ function PDFReader({
     <div className="pdf-reader" ref={container}>
       <ErrorBox message={error} />
       {!doc && !error && <Loading />}
+      {doc && (
+        <div className="reader-pagination reader-pagination-top">
+          <button
+            className="button secondary small"
+            disabled={page <= 1}
+            onClick={() => setPage(page - 1)}
+          >
+            <ChevronLeft size={16} />
+            上一页
+          </button>
+          <label className="reader-page-jump">
+            第{" "}
+            <input
+              type="text"
+              inputMode="numeric"
+              aria-label="顶部 PDF 页码"
+              value={pageDraft}
+              onChange={(e) => setPageDraft(e.target.value.replace(/[^\d]/g, ""))}
+              onBlur={() => commitPageDraft()}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") {
+                  e.preventDefault();
+                  commitPageDraft();
+                } else if (e.key === "Escape") {
+                  e.preventDefault();
+                  setPageDraft(String(page));
+                }
+              }}
+            />{" "}
+            / {doc.numPages} 页
+            <button
+              type="button"
+              className="button secondary small"
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => commitPageDraft()}
+            >
+              跳转
+            </button>
+          </label>
+          <button
+            className="button secondary small"
+            disabled={page >= doc.numPages}
+            onClick={() => setPage(page + 1)}
+          >
+            下一页
+            <ChevronRight size={16} />
+          </button>
+        </div>
+      )}
       <div className="pdf-canvas-wrap" aria-busy={rendering}>
         <canvas ref={canvas} aria-label={`PDF 第 ${page} 页`} />
       </div>
@@ -390,20 +479,34 @@ function PDFReader({
             <ChevronLeft size={16} />
             上一页
           </button>
-          <label>
+          <label className="reader-page-jump">
             第{" "}
             <input
-              type="number"
+              type="text"
+              inputMode="numeric"
               aria-label="PDF 页码"
-              min={1}
-              max={doc.numPages}
-              value={page}
-              onChange={(e) => {
-                const n = Number(e.target.value);
-                if (n >= 1 && n <= doc.numPages) setPage(n);
+              value={pageDraft}
+              onChange={(e) => setPageDraft(e.target.value.replace(/[^\d]/g, ""))}
+              onBlur={() => commitPageDraft()}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") {
+                  e.preventDefault();
+                  commitPageDraft();
+                } else if (e.key === "Escape") {
+                  e.preventDefault();
+                  setPageDraft(String(page));
+                }
               }}
             />{" "}
             / {doc.numPages} 页
+            <button
+              type="button"
+              className="button secondary small"
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => commitPageDraft()}
+            >
+              跳转
+            </button>
           </label>
           <button
             className="button secondary small"

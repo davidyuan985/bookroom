@@ -340,9 +340,44 @@ export function buildNotebookContext(
   let evidence = "";
   const sources: NotebookSourceCitation[] = [];
   const perResourceCount = new Map<string, number>();
+  const usedChunkIds = new Set<string>();
+
+  // Always inject up to 1 table-of-contents chunk per resource (prioritizing activeResourceId) so the model knows chapter & page structure.
+  const tocCandidates = chunks
+    .filter((c) => c.locator === "全书目录")
+    .sort((a, b) =>
+      a.resourceId === activeResourceId
+        ? -1
+        : b.resourceId === activeResourceId
+          ? 1
+          : 0,
+    );
+  const seenTocResources = new Set<string>();
+  for (const toc of tocCandidates) {
+    if (budget < 400 || seenTocResources.has(toc.resourceId)) continue;
+    seenTocResources.add(toc.resourceId);
+    const label = `[${toc.id}] 《${toc.resourceTitle}》 ${toc.locator}\n`;
+    const excerpt = clipBytes(
+      toc.text,
+      Math.min(900, budget - Buffer.byteLength(label) - 2),
+    );
+    if (!excerpt) continue;
+    const row = label + excerpt + "\n";
+    budget -= Buffer.byteLength(row);
+    evidence += row;
+    usedChunkIds.add(toc.id);
+    sources.push({
+      id: toc.id,
+      resourceId: toc.resourceId,
+      resourceTitle: toc.resourceTitle,
+      locator: toc.locator,
+      excerpt: clipBytes(excerpt, 240),
+    });
+  }
 
   for (const { c } of ranked) {
-    if (sources.length >= 8 || budget < 140) break;
+    if (usedChunkIds.has(c.id)) continue;
+    if (sources.length >= 8 + seenTocResources.size || budget < 140) break;
     const countForResource = perResourceCount.get(c.resourceId) ?? 0;
     if (countForResource >= maxPerResource) continue;
     const label = `[${c.id}] 《${c.resourceTitle}》 ${c.locator}\n`;
@@ -829,7 +864,8 @@ export async function notebookSources(req: Request, user: Member) {
     },
   });
 
-  const cloudExtractable = contentPolicy().cloudProcessing;
+  const policy = contentPolicy();
+  const onFlyFormats = policy.cloudProcessing || policy.lightArrange;
   const items = rows
     .filter((r) => canAccessScopedItem(r, user))
     .map((r) => {
@@ -840,13 +876,15 @@ export async function notebookSources(req: Request, user: Member) {
           chunkCount += cache.chunks.length;
       }
       const extractableOnFly =
-        cloudExtractable &&
-        ["txt", "docx", "pptx", "xlsx", "epub"].includes(r.format);
+        onFlyFormats &&
+        ["txt", "docx", "pptx", "ppt", "xlsx", "epub", "pdf"].includes(r.format);
       const hasText = chunkCount > 0 || extractableOnFly;
       const textHint = hasText
         ? chunkCount > 0
           ? `可联合提问（${chunkCount} 段正文）`
-          : "可联合提问（实时提取正文）"
+          : r.format === "pdf"
+            ? "可联合提问（实时提取正文；纯扫描件需离线 OCR）"
+            : "可联合提问（实时提取正文）"
         : r.format === "mp3"
           ? "音频文件（不支持联合文本问答，可在中栏试听）"
           : isImage(r.format)

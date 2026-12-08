@@ -1,0 +1,1 @@
+ALTER TABLE "CheckIn" ADD COLUMN "imageKeys" TEXT NOT NULL DEFAULT '[]';

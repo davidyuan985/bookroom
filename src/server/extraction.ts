@@ -2,7 +2,8 @@ import { readArchiveText } from "./archive-text";
 import { XMLParser } from "fast-xml-parser";
 import { readFile } from "node:fs/promises";
 import { db } from "./db";
-import { assetPath } from "./storage";
+import { assetPath, dataDir } from "./storage";
+import { ensureSlidePreviewPdf } from "./ppt-preview";
 import { fail } from "./errors";
 import { isImage } from "./resource-fields";
 import { contentPolicy } from "./content-policy";
@@ -215,7 +216,7 @@ export async function resourceText(resourceId: string): Promise<Extracted> {
   const lightOnly = !policy.cloudProcessing;
   if (extracting >= (lightOnly ? 1 : 2)) fail(429, "文本提取繁忙，请稍后重试");
   const extractLimits = lightOnly
-    ? { maxInput: 64 * 1024 ** 2, maxPages: 16, maxText: 32000 }
+    ? { maxInput: 64 * 1024 ** 2, maxPages: 120, maxText: 180000 }
     : { maxInput: 128 * 1024 ** 2, maxPages: 600, maxText: 450000 };
   extracting++;
   try {
@@ -256,12 +257,34 @@ export async function resourceText(resourceId: string): Promise<Extracted> {
           continue;
         }
         try {
-          extracted = await extractBytes(
-            await readFile(assetPath(asset.storageKey, "blob")),
-            asset.format,
-            asset.id,
-            extractLimits,
-          );
+          if (asset.format === "ppt") {
+            const pdf = await ensureSlidePreviewPdf(
+              dataDir(),
+              assetPath(asset.storageKey, "blob"),
+              asset.storageKey,
+              "ppt",
+            );
+            const raw = await extractBytes(
+              await readFile(pdf.path),
+              "pdf",
+              asset.id,
+              extractLimits,
+            );
+            extracted = {
+              truncated: raw.truncated,
+              chunks: raw.chunks.map((c) => ({
+                ...c,
+                locator: c.locator.replace(/^第 (\d+) 页/, "幻灯片 $1"),
+              })),
+            };
+          } else {
+            extracted = await extractBytes(
+              await readFile(assetPath(asset.storageKey, "blob")),
+              asset.format,
+              asset.id,
+              extractLimits,
+            );
+          }
         } catch {
           extracted = { chunks: [], truncated: true };
         }

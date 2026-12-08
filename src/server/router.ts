@@ -10,6 +10,7 @@ import { imports } from "./imports";
 import { library } from "./library";
 import { requireOrigin } from "./security";
 import { serveAvatar } from "./avatar";
+import { serveCheckinImage, uploadCheckinImage } from "./checkin-images";
 import { serveFile } from "./storage";
 import { uploads, serveAsset, assertResourceAccess } from "./uploads";
 import { aiConfig, ask, askNotebook, notebookSources } from "./ai";
@@ -101,6 +102,15 @@ export async function dispatch(
       );
       return await batchDownloadResources(req, payload.resourceIds, user);
     }
+    if (route === "POST /checkins/image")
+      return await uploadCheckinImage(req, user);
+    if (
+      group === "checkins" &&
+      parts.length === 4 &&
+      parts[2] === "image" &&
+      ["GET", "HEAD"].includes(req.method)
+    )
+      return await serveCheckinImage(req, parts[1], parts[3], user);
     switch (group) {
       case "admin":
         return await admin(req, route, parts[2], user);

@@ -300,6 +300,7 @@ model CheckIn {
   type       CheckInType
   visibility Visibility
   minutes    Int?
+  imageKeys  String      @default("[]")
   createdAt  DateTime    @default(now())
 
   @@unique([userId, date])

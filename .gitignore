@@ -17,3 +17,12 @@ test-results/
 *.sqlite-shm
 public/pdf.worker.min.mjs
 public/pdf-assets/
+uploads/
+previews/
+backups/
+*.pem
+*.key
+*.p12
+.dsh/
+*.tar.gz
+*.zip

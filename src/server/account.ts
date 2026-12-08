@@ -14,6 +14,10 @@ import {
 import { resourceDto, resourceSelect } from "./library";
 import { canAccessScopedItem } from "./visibility";
 import { dayStart } from "./resource-fields";
+import {
+  assertUserCheckinImagesExist,
+  parseCheckinImageKeys,
+} from "./checkin-images";
 
 const entrySelect = {
   id: true,
@@ -22,9 +26,17 @@ const entrySelect = {
   type: true,
   visibility: true,
   minutes: true,
+  imageKeys: true,
   user: { select: { id: true, nickname: true } },
   createdAt: true,
 } as const;
+
+function formatCheckIn<T extends { imageKeys: string }>(row: T) {
+  return {
+    ...row,
+    imageKeys: parseCheckinImageKeys(row.imageKeys),
+  };
+}
 export async function account(
   req: Request,
   route: string,
@@ -344,7 +356,7 @@ export async function account(
         orderBy: [{ date: "desc" }, { createdAt: "desc" }],
         select: entrySelect,
       });
-      return json({ items });
+      return json({ items: items.map(formatCheckIn) });
     }
     case "POST /checkins": {
       const data = await body(
@@ -355,18 +367,29 @@ export async function account(
             type: z.enum(CheckInType),
             visibility: z.enum(Visibility),
             minutes: z.number().int().min(0).max(1440).nullish(),
+            imageKeys: z.array(z.string().uuid()).max(3).optional(),
           })
           .strict(),
       );
+      const imageKeys = data.imageKeys ?? [];
+      if (imageKeys.length) {
+        await assertUserCheckinImagesExist(user.id, imageKeys);
+      }
+      const payload = {
+        content: data.content,
+        type: data.type,
+        visibility: data.visibility,
+        minutes: data.minutes ?? null,
+        imageKeys: JSON.stringify(imageKeys),
+      };
       const where = { userId: user.id, date: beijingDate() };
-      return json(
-        await db.checkIn.upsert({
-          where: { userId_date: where },
-          create: { ...data, ...where },
-          update: { ...data, minutes: data.minutes ?? null },
-          select: entrySelect,
-        }),
-      );
+      const saved = await db.checkIn.upsert({
+        where: { userId_date: where },
+        create: { ...payload, ...where },
+        update: payload,
+        select: entrySelect,
+      });
+      return json(formatCheckIn(saved));
     }
     case "GET /quotes/today": {
       const today = beijingDate();

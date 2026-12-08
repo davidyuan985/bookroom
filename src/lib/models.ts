@@ -226,6 +226,7 @@ export type CheckIn = {
   type: string;
   visibility: string;
   minutes: number | null;
+  imageKeys?: string[];
   user: { id: string; nickname: string };
   createdAt: string;
 };
