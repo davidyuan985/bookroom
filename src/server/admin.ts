@@ -383,6 +383,38 @@ export async function admin(
       await db.report.update({ where: { id: key }, data });
       return json({ ok: true });
     }
+    case "POST /admin/announcements": {
+      const data = await body(
+        req,
+        z
+          .object({
+            text: textField(500),
+            href: z
+              .string()
+              .trim()
+              .regex(
+                /^\/(resources|topics|admin|checkins|me|users|guide|qa|notebook|courses|materials)(\/[^\s]*)?$|^\/$/,
+                "公告跳转路径无效",
+              )
+              .default("/guide"),
+          })
+          .strict(),
+      );
+      const recipients = await db.user.findMany({
+        where: { disabled: false },
+        select: { id: true },
+      });
+      if (recipients.length) {
+        await db.notification.createMany({
+          data: recipients.map((r) => ({
+            userId: r.id,
+            text: data.text,
+            href: data.href,
+          })),
+        });
+      }
+      return json({ ok: true, sentCount: recipients.length });
+    }
     default:
       return missing();
   }

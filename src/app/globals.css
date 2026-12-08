@@ -4556,22 +4556,59 @@ td small {
   font-weight: 600;
 }
 
-.resource-grid.view-mini {
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+.resource-grid.view-mini,
+.resource-grid.dashboard-books.view-mini {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 10px;
 }
 .resource-grid.view-mini .resource-card {
-  padding: 10px;
+  padding: 9px 10px;
   gap: 9px;
+  align-items: center;
 }
 .resource-grid.view-mini .book-cover {
-  width: 48px;
-  height: 66px;
-  padding: 5px;
+  width: 38px;
+  height: 50px;
+  padding: 4px;
+  border-left-width: 2px;
+  justify-content: center;
+  align-items: center;
 }
-.resource-grid.view-mini .resource-desc,
-.resource-grid.view-mini .recommend-badge {
+.resource-grid.view-mini .book-cover .cover-title,
+.resource-grid.view-mini .book-cover .cover-line,
+.resource-grid.view-mini .book-cover .cover-author,
+.resource-grid.view-mini .book-cover .file-type-badge {
   display: none;
+}
+.resource-grid.view-mini .book-cover .cover-mark {
+  position: static;
+  width: 20px;
+  height: 20px;
+  opacity: 0.78;
+}
+.resource-grid.view-mini .resource-info {
+  gap: 3px;
+}
+.resource-grid.view-mini .resource-info h3 {
+  font-size: 13px;
+  line-height: 1.35;
+  margin: 0;
+  display: -webkit-box;
+  -webkit-line-clamp: 1;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.resource-grid.view-mini .resource-label,
+.resource-grid.view-mini .resource-author,
+.resource-grid.view-mini .resource-desc,
+.resource-grid.view-mini .recommend-badge,
+.resource-grid.view-mini .resource-meta > span:last-child {
+  display: none;
+}
+.resource-grid.view-mini .resource-meta {
+  margin-top: 2px;
+  font-size: 11px;
+  gap: 6px;
 }
 .resource-grid.view-compact {
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -6186,12 +6223,15 @@ html[data-theme="dark"] .courses-empty-followed {
 @media (max-width: 1120px) {
   .qa-grid,
   .recent-reading-cards,
-  .resource-grid.view-mini,
   .resource-grid.view-compact,
   .course-grid.view-mini,
   .course-grid.view-compact,
   .course-grid.view-large {
     grid-template-columns: 1fr;
+  }
+  .resource-grid.view-mini,
+  .resource-grid.dashboard-books.view-mini {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
   }
   .topbar-search {
     min-width: 130px;
@@ -6199,6 +6239,10 @@ html[data-theme="dark"] .courses-empty-followed {
 }
 
 @media (max-width: 760px) {
+  .resource-grid.view-mini,
+  .resource-grid.dashboard-books.view-mini {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
   .notebook-floating-dock {
     left: 12px;
     right: 12px;

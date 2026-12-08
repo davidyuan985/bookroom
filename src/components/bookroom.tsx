@@ -522,7 +522,7 @@ export function Bookroom() {
                         key={n.id}
                         className={`notice-item ${n.read ? "" : "unread"}`}
                         href={
-                          /^\/(resources|topics|admin|checkins|me|users)(\/|$)/.test(
+                          /^\/(resources|topics|admin|checkins|me|users|guide|qa|notebook|courses|materials)(\/|$)/.test(
                             n.href,
                           )
                             ? n.href
